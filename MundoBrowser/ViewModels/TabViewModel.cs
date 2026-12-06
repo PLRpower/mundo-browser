@@ -74,7 +74,7 @@ namespace MundoBrowser.ViewModels
         [NotifyPropertyChangedFor(nameof(MediaProgressRatio))]
         private double _mediaDuration;
 
-        public double MediaProgressRatio => MediaDuration > 0 ? (MediaPosition / MediaDuration) * 100 : 0;
+        public double MediaProgressRatio => MediaDuration > 0 ? Math.Clamp((MediaPosition / MediaDuration) * 100, 0, 100) : 0;
 
         [ObservableProperty]
         private bool _isSeeking;
