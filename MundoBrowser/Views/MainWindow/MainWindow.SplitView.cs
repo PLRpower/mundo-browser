@@ -231,6 +231,9 @@ public partial class MainWindow
             _viewModel.SelectedTab,
             PrimaryPaneHost,
             SecondaryPaneHost);
+
+        SyncExtensionActiveTabState();
+        RefreshExtensionActionBadges(null);
     }
 
     private void PrimaryPane_MouseDown(object sender, MouseButtonEventArgs e)

@@ -8,6 +8,16 @@ namespace MundoBrowser.Models
     /// </summary>
     public partial class ExtensionInfo : ObservableObject
     {
+        private static readonly SolidColorBrush DefaultBadgeBackgroundBrush = CreateFrozenBrush(0x29, 0x4E, 0x5F);
+        private static readonly SolidColorBrush DefaultBadgeForegroundBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+
+        private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
         [ObservableProperty]
         private string _id = string.Empty;
 
@@ -18,6 +28,7 @@ namespace MundoBrowser.Models
         private string? _folderPath;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ToolTipText))]
         private string _name = string.Empty;
 
         [ObservableProperty]
@@ -29,8 +40,28 @@ namespace MundoBrowser.Models
         [ObservableProperty]
         private ImageSource? _iconSource;
 
+        public ImageSource? DefaultIconSource { get; set; }
+
         [ObservableProperty]
         private string? _popupUrl;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasBadge))]
+        private string _badgeText = string.Empty;
+
+        public bool HasBadge => !string.IsNullOrEmpty(BadgeText);
+
+        [ObservableProperty]
+        private System.Windows.Media.Brush _badgeBackgroundBrush = DefaultBadgeBackgroundBrush;
+
+        [ObservableProperty]
+        private System.Windows.Media.Brush _badgeForegroundBrush = DefaultBadgeForegroundBrush;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ToolTipText))]
+        private string? _dynamicTitle;
+
+        public string ToolTipText => string.IsNullOrWhiteSpace(DynamicTitle) ? Name : DynamicTitle;
 
         public ExtensionInfo(string id, string name, bool isEnabled, string? storeId = null, string? folderPath = null)
         {
@@ -39,6 +70,29 @@ namespace MundoBrowser.Models
             IsEnabled = isEnabled;
             StoreId = storeId;
             FolderPath = folderPath;
+        }
+
+        public static System.Windows.Media.Brush ParseBadgeBrush(string? colorText, bool isForeground)
+        {
+            var fallback = isForeground ? DefaultBadgeForegroundBrush : DefaultBadgeBackgroundBrush;
+            if (string.IsNullOrWhiteSpace(colorText))
+                return fallback;
+
+            try
+            {
+                if (System.Windows.Media.ColorConverter.ConvertFromString(colorText.Trim()) is System.Windows.Media.Color color)
+                {
+                    var brush = new SolidColorBrush(color);
+                    brush.Freeze();
+                    return brush;
+                }
+            }
+            catch
+            {
+                // Fall back to default badge color on invalid CSS color string
+            }
+
+            return fallback;
         }
     }
 }

@@ -4,6 +4,10 @@ namespace MundoBrowser.ViewModels
 {
     public partial class TabViewModel : ObservableObject
     {
+        private static int _nextHostTabKey;
+
+        internal int HostTabKey { get; } = Interlocked.Increment(ref _nextHostTabKey);
+
         [ObservableProperty]
         private string _title = "New Tab";
 

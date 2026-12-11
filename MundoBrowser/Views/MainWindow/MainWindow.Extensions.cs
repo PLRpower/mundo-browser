@@ -66,6 +66,8 @@ public partial class MainWindow
                 vm.InstalledExtensions.Add(ext);
             }
             _extensionsLoaded = true;
+            SyncExtensionActiveTabState();
+            RefreshExtensionActionBadges(null);
         }
         catch (Exception ex)
         {
@@ -199,10 +201,16 @@ public partial class MainWindow
         var ext = vm.InstalledExtensions.FirstOrDefault(extension =>
             extension.Id == extId ||
             (!string.IsNullOrEmpty(extension.StoreId) && extension.StoreId == extId));
-        if (ext == null
-            || string.IsNullOrEmpty(ext.PopupUrl)
-            || _webViewService.WebViewEnvironment == null)
+        if (ext == null || _webViewService.WebViewEnvironment == null)
             return;
+
+        SyncExtensionActiveTabState();
+
+        if (string.IsNullOrEmpty(ext.PopupUrl))
+        {
+            _extensionService.NotifyActionClicked(ext.Id);
+            return;
+        }
 
         var popupWindow = new ExtensionPopupWindow(this, btn);
         _extensionPopupWindow = popupWindow;
@@ -222,7 +230,10 @@ public partial class MainWindow
 
         try
         {
-            await popupWindow.InitializeAsync(_webViewService.WebViewEnvironment, ext.PopupUrl);
+            await popupWindow.InitializeAsync(
+                _webViewService.WebViewEnvironment,
+                ext.PopupUrl,
+                _extensionService.GetPopupBootstrapScript());
         }
         catch (Exception ex)
         {
@@ -294,5 +305,88 @@ public partial class MainWindow
             }
         }
         catch { }
+    }
+
+    private void SyncExtensionActiveTabState()
+    {
+        if (_viewModel is not { } vm)
+            return;
+
+        var selectedTab = vm.SelectedTab;
+        var openTabs = new List<BridgeTabSnapshot>(_trackedTabs.Count);
+        string? activeUrl = null;
+        string? activeTitle = null;
+
+        foreach (var t in _trackedTabs)
+        {
+            var wv = _webViewService.GetWebViewForTab(t);
+            string url = t.Url;
+            string title = t.Title;
+            try
+            {
+                if (wv?.CoreWebView2 != null)
+                {
+                    if (!string.IsNullOrWhiteSpace(wv.CoreWebView2.Source))
+                        url = wv.CoreWebView2.Source;
+                    if (!string.IsNullOrWhiteSpace(wv.CoreWebView2.DocumentTitle))
+                        title = wv.CoreWebView2.DocumentTitle;
+                }
+            }
+            catch { }
+
+            bool isActive = ReferenceEquals(t, selectedTab);
+            if (isActive)
+            {
+                activeUrl = url;
+                activeTitle = title;
+            }
+
+            openTabs.Add(new BridgeTabSnapshot(t.HostTabKey, url, title, isActive));
+        }
+
+        _extensionService.UpdateActiveTab(selectedTab?.HostTabKey, activeUrl, activeTitle, openTabs);
+    }
+
+    private void OnExtensionActionStateChanged(string? extensionId)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            _ = Dispatcher.BeginInvoke(() => RefreshExtensionActionBadges(extensionId));
+            return;
+        }
+
+        RefreshExtensionActionBadges(extensionId);
+    }
+
+    private void RefreshExtensionActionBadges(string? extensionId)
+    {
+        if (_viewModel is not { } vm)
+            return;
+
+        int? activeTabKey = vm.SelectedTab?.HostTabKey;
+        foreach (var ext in vm.InstalledExtensions)
+        {
+            if (extensionId != null && !ext.Id.Equals(extensionId, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var badge = _extensionService.GetEffectiveBadgeState(ext.Id, activeTabKey);
+            if (ext.BadgeText != badge.Text)
+                ext.BadgeText = badge.Text;
+
+            ext.BadgeBackgroundBrush = Models.ExtensionInfo.ParseBadgeBrush(badge.BackgroundColor, isForeground: false);
+            ext.BadgeForegroundBrush = Models.ExtensionInfo.ParseBadgeBrush(badge.TextColor, isForeground: true);
+            ext.DynamicTitle = badge.Title;
+
+            if (!string.IsNullOrWhiteSpace(badge.IconPath))
+            {
+                var dynamicIcon = ExtensionService.TryLoadExtensionIcon(ext.FolderPath, badge.IconPath);
+                if (dynamicIcon != null)
+                    ext.IconSource = dynamicIcon;
+            }
+            else if (ext.DefaultIconSource != null && !ReferenceEquals(ext.IconSource, ext.DefaultIconSource))
+            {
+                ext.IconSource = ext.DefaultIconSource;
+            }
+        }
     }
 }

@@ -18,6 +18,7 @@ public partial class MainWindow
             pinnedTab.PropertyChanged += PinnedTab_PropertyChanged;
 
         _webViewService.BrowserProcessExited += OnBrowserProcessExited;
+        _extensionService.ActionStateChanged += OnExtensionActionStateChanged;
 
         SynchronizeTrackedTabs();
 
@@ -78,6 +79,9 @@ public partial class MainWindow
                 FloatingTopBarControl?.SetAddressBarText(tab.AddressUrl);
                 vm.AddressBarText = tab.AddressUrl;
             }
+
+            SyncExtensionActiveTabState();
+            RefreshExtensionActionBadges(null);
         }
         catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException or System.Runtime.InteropServices.COMException or ArgumentException)
         {
@@ -182,6 +186,7 @@ public partial class MainWindow
         foreach (var removedTab in _trackedTabs.Except(currentTabs).ToList())
         {
             removedTab.PropertyChanged -= OnTabPropertyChanged;
+            _extensionService.ClearTabState(removedTab.HostTabKey);
             _webViewService.RemoveTab(removedTab);
             _trackedTabs.Remove(removedTab);
         }
@@ -202,6 +207,7 @@ public partial class MainWindow
     {
         _globalMediaTimer.Stop();
         _globalMediaTimer.Tick -= UpdateActiveMediaInfo;
+        _extensionService.ActionStateChanged -= OnExtensionActionStateChanged;
         CloseExtensionPopup();
         DisposeTrayIcon();
 
@@ -286,6 +292,16 @@ public partial class MainWindow
             activeNavigationId = args.NavigationId;
             tab.LastAccessed = DateTime.Now;
             tab.IsLoading = true;
+            if (!args.Cancel && !string.IsNullOrWhiteSpace(args.Uri))
+            {
+                string currentUrl = !string.IsNullOrWhiteSpace(webView.CoreWebView2?.Source)
+                    ? webView.CoreWebView2.Source
+                    : tab.Url;
+                if (!Services.ExtensionBridge.HasSameHost(args.Uri, currentUrl))
+                    _extensionService.ClearTabBadges(tab.HostTabKey);
+
+                _extensionService.UpdateTabNavigatingUrl(tab.HostTabKey, args.Uri);
+            }
         };
 
         webView.CoreWebView2.NavigationCompleted += (_, args) =>
@@ -355,6 +371,8 @@ public partial class MainWindow
                 CheckForExtensionStorePage(tab, tab.Url);
                 NotifyExtensionStatusToWebView(webView, tab.Url);
             }
+
+            SyncExtensionActiveTabState();
         };
 
         webView.CoreWebView2.DocumentTitleChanged += (_, _) =>
@@ -366,7 +384,10 @@ public partial class MainWindow
             }
 
             if (_viewModel?.SelectedTab == tab)
+            {
                 UpdateTitle();
+                SyncExtensionActiveTabState();
+            }
         };
 
         webView.CoreWebView2.SourceChanged += async (_, _) =>
@@ -407,6 +428,8 @@ public partial class MainWindow
                     CheckForExtensionStorePage(tab, tab.AddressUrl);
                     NotifyExtensionStatusToWebView(webView, tab.AddressUrl);
                 }
+
+                SyncExtensionActiveTabState();
 
                 if (_viewModel is { } mainVm)
                     await mainVm.FaviconService.ResolveFaviconAsync(webView, tab);
@@ -581,6 +604,10 @@ public partial class MainWindow
                     {
                         try
                         {
+                            string bootstrap = _extensionService.GetPopupBootstrapScript();
+                            if (!string.IsNullOrEmpty(bootstrap))
+                                await popupWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(bootstrap);
+
                             await popupWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("""
                                 (function() {
                                     if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;

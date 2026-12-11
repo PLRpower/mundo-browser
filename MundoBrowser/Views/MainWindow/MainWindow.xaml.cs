@@ -176,6 +176,7 @@ public sealed partial class MainWindow : Wpf.Ui.Controls.FluentWindow, IDisposab
                 UpdateEdgeTriggerState();
                 UpdateTopEdgeTriggerState();
 
+                _extensionService.PrepareInstalledExtensions();
                 await _webViewService.InitializeAsync(WebViewsContainer);
 
                 if (DataContext is MainViewModel vm)

@@ -340,6 +340,92 @@ public sealed class CoreLogicTests
                 Directory.Delete(rootTempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task ExtensionBridge_ServesStateAndTracksPerTabAndGlobalBadges()
+    {
+        using var bridge = new ExtensionBridge();
+        bridge.Start();
+        Assert.True(bridge.IsRunning);
+        Assert.True(bridge.Port > 0);
+
+        bridge.UpdateActiveTab(
+            activeTabKey: 1,
+            activeUrl: "https://github.com/login",
+            activeTitle: "Sign in to GitHub",
+            openTabs:
+            [
+                new BridgeTabSnapshot(1, "https://github.com/login", "Sign in to GitHub", true),
+                new BridgeTabSnapshot(2, "https://example.org/", "Example", false)
+            ]);
+
+        using var http = new System.Net.Http.HttpClient();
+        // Unauthorized without token
+        var unauth = await http.GetAsync($"http://127.0.0.1:{bridge.Port}/state");
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, unauth.StatusCode);
+
+        // Authorized state query
+        using var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, $"http://127.0.0.1:{bridge.Port}/state");
+        req.Headers.Add("X-Mundo-Token", bridge.Token);
+        req.Headers.Add("Origin", "chrome-extension://nngceckbapebfimnlniiiahkandclblb");
+        var resp = await http.SendAsync(req);
+        Assert.Equal(System.Net.HttpStatusCode.OK, resp.StatusCode);
+        var stateJson = await resp.Content.ReadAsStringAsync();
+        Assert.Contains("https://github.com/login", stateJson);
+
+        // Post global badge color (like Wappalyzer) + per-tab badge text (like Bitwarden / Wappalyzer)
+        async Task PostAction(object payload)
+        {
+            using var post = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, $"http://127.0.0.1:{bridge.Port}/action");
+            post.Headers.Add("X-Mundo-Token", bridge.Token);
+            post.Headers.Add("Origin", "chrome-extension://nngceckbapebfimnlniiiahkandclblb");
+            post.Content = new System.Net.Http.StringContent(
+                System.Text.Json.JsonSerializer.Serialize(payload),
+                System.Text.Encoding.UTF8,
+                "application/json");
+            var r = await http.SendAsync(post);
+            Assert.Equal(System.Net.HttpStatusCode.OK, r.StatusCode);
+        }
+
+        await PostAction(new { extId = "ext1", kind = "badgeBackgroundColor", color = "#6B39BD" });
+        await PostAction(new { extId = "ext1", kind = "badgeText", tabKey = 1, tabId = 101, text = "3" });
+        await PostAction(new { extId = "ext1", kind = "badgeText", tabId = 202, tabUrl = "https://example.org/", text = "9" });
+
+        var tab1Badge = bridge.GetEffectiveBadgeState("ext1", 1);
+        Assert.Equal("3", tab1Badge.Text);
+        Assert.Equal("#6B39BD", tab1Badge.BackgroundColor);
+
+        var tab2Badge = bridge.GetEffectiveBadgeState("ext1", 2);
+        Assert.Equal("9", tab2Badge.Text);
+        Assert.Equal("#6B39BD", tab2Badge.BackgroundColor);
+
+        // ClearTabBadges on cross-host navigation clears badge text while preserving Chromium tabId -> hostTabKey mapping
+        bridge.ClearTabBadges(1);
+        bridge.UpdateTabNavigatingUrl(1, "https://accounts.google.com/signin");
+        var clearedTab1 = bridge.GetEffectiveBadgeState("ext1", 1);
+        Assert.Equal(string.Empty, clearedTab1.Text);
+        Assert.Equal("#6B39BD", clearedTab1.BackgroundColor);
+
+        // Subsequent badge update using only Chromium tabId (101) still resolves to tab 1 (Bitwarden onUpdated flow)
+        await PostAction(new { extId = "ext1", kind = "badgeText", tabId = 101, text = "4" });
+        Assert.Equal("4", bridge.GetEffectiveBadgeState("ext1", 1).Text);
+
+        // Full ClearTabState on tab close clears both badge and tabId mapping
+        bridge.ClearTabState(1);
+        Assert.Equal(string.Empty, bridge.GetEffectiveBadgeState("ext1", 1).Text);
+    }
+
+    [Fact]
+    public void ExtensionInfo_ParseBadgeBrush_ParsesHexAndFallsBackSafely()
+    {
+        var hexBrush = Assert.IsType<System.Windows.Media.SolidColorBrush>(
+            ExtensionInfo.ParseBadgeBrush("#6B39BD", isForeground: false));
+        Assert.Equal(System.Windows.Media.Color.FromRgb(0x6B, 0x39, 0xBD), hexBrush.Color);
+
+        var fallbackBrush = Assert.IsType<System.Windows.Media.SolidColorBrush>(
+            ExtensionInfo.ParseBadgeBrush("not-a-color", isForeground: true));
+        Assert.Equal(System.Windows.Media.Colors.White, fallbackBrush.Color);
+    }
 }
 
 

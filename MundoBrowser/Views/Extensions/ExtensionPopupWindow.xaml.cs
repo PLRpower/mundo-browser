@@ -39,7 +39,7 @@ public partial class ExtensionPopupWindow : Window
         };
     }
 
-    public async Task InitializeAsync(CoreWebView2Environment environment, string popupUrl)
+    public async Task InitializeAsync(CoreWebView2Environment environment, string popupUrl, string? bridgeBootstrapScript = null)
     {
         await PopupWebView.EnsureCoreWebView2Async(environment);
         if (!IsVisible) return;
@@ -49,7 +49,10 @@ public partial class ExtensionPopupWindow : Window
         PopupWebView.CoreWebView2.WindowCloseRequested += (_, _) => Close();
         try
         {
-            await PopupWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Services.ExtensionService.WebView2ExtensionShimScript);
+            string initScript = string.IsNullOrEmpty(bridgeBootstrapScript)
+                ? Services.ExtensionService.WebView2ExtensionShimScript
+                : bridgeBootstrapScript + "\n" + Services.ExtensionService.WebView2ExtensionShimScript;
+            await PopupWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(initScript);
         }
         catch { }
 

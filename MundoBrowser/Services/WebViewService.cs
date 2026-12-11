@@ -272,6 +272,7 @@ public sealed partial class WebViewService : IWebViewService, IDisposable
 
             await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(ChromeWebStoreHelper.InjectionScript);
             await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(MainWindow.MediaObserverInitScript);
+            await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(ExtensionService.WebView2ExtensionShimScript);
 
             // AdBlocker Integration (Network and Cosmetic)
             var adBlocker = _adBlockerService;
