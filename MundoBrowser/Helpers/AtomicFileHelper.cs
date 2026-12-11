@@ -97,6 +97,7 @@ public static class AtomicFileHelper
             {
                 await JsonSerializer.SerializeAsync(stream, data, jsonTypeInfo, cancellationToken).ConfigureAwait(false);
                 await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
             }
 
             for (int attempt = 1; attempt <= 3; attempt++)

@@ -11,6 +11,12 @@ namespace MundoBrowser.Models
         private string? _faviconUrl;
         public DateTime VisitedAt { get; set; }
         public int VisitCount { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? HistorySourceUrl { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool IsRemovable => VisitCount > 0 || !string.IsNullOrEmpty(HistorySourceUrl);
         
         public HistoryEntry()
         {

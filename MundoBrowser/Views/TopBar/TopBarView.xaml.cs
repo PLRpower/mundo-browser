@@ -25,6 +25,7 @@ public sealed partial class TopBarView : System.Windows.Controls.UserControl, ID
     private string? _inlineCompletionPrefix;
     private string? _inlineCompletionText;
     private string? _inlineCompletionUrl;
+    private string? _inlineCompletionSourceUrl;
     private string? _acceptedCompletionText;
     private string? _acceptedCompletionUrl;
     private string? _suppressedCompletionText;

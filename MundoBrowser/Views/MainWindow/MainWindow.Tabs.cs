@@ -286,6 +286,7 @@ public partial class MainWindow
 
         bool hasLoadedDocument = false;
         ulong activeNavigationId = 0;
+        string? lastRecordedHistoryUrl = null;
 
         webView.CoreWebView2.NavigationStarting += (_, args) =>
         {
@@ -355,7 +356,15 @@ public partial class MainWindow
                 tab.Title = docTitle;
             }
 
-            vm.HistoryManager.AddEntry(tab.Url, webView.CoreWebView2.DocumentTitle);
+            if (!string.Equals(tab.Url, lastRecordedHistoryUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                lastRecordedHistoryUrl = tab.Url;
+                vm.HistoryManager.AddEntry(tab.Url, docTitle);
+            }
+            else if (!string.IsNullOrWhiteSpace(docTitle))
+            {
+                vm.HistoryManager.UpdateTitle(tab.Url, docTitle);
+            }
 
             if (vm.SelectedTab == tab)
             {
@@ -381,6 +390,8 @@ public partial class MainWindow
             if (!string.IsNullOrWhiteSpace(docTitle))
             {
                 tab.Title = docTitle;
+                if (_viewModel != null && !string.IsNullOrWhiteSpace(webView.CoreWebView2.Source))
+                    _viewModel.HistoryManager.UpdateTitle(webView.CoreWebView2.Source, docTitle);
             }
 
             if (_viewModel?.SelectedTab == tab)
@@ -411,9 +422,23 @@ public partial class MainWindow
                         tab.AddressUrl = "about:preferences#general";
                     }
                 }
-                else if (source != "about:blank")
+                else if (!string.IsNullOrWhiteSpace(source) && !source.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
                 {
-                    tab.AddressUrl = source;
+                    _syncingUrlTabs.Add(tab);
+                    try
+                    {
+                        tab.Url = tab.AddressUrl = source;
+                    }
+                    finally
+                    {
+                        _syncingUrlTabs.Remove(tab);
+                    }
+
+                    if (!string.Equals(source, lastRecordedHistoryUrl, StringComparison.OrdinalIgnoreCase))
+                    {
+                        lastRecordedHistoryUrl = source;
+                        _viewModel?.HistoryManager.AddEntry(source, webView.CoreWebView2.DocumentTitle);
+                    }
                 }
 
                 if (_viewModel is { } vm && vm.SelectedTab == tab)

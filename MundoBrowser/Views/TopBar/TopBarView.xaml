@@ -277,8 +277,9 @@
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem">
                                             <Setter Property="Height" Value="34"/> <!-- Même hauteur que la barre de recherche -->
-                                            <Setter Property="Padding" Value="4,0,12,0"/>
+                                            <Setter Property="Padding" Value="4,0,8,0"/>
                                             <Setter Property="Margin" Value="0"/>
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                             <Setter Property="Background" Value="Transparent"/>
                                             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                                             <Setter Property="Template">
@@ -307,8 +308,9 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="30"/>
-                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto" MaxWidth="280"/>
                                                     <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                     <Viewbox x:Name="LinkIcon">
@@ -339,6 +341,51 @@
                                                 </Grid>
                                                 <TextBlock Text="{Binding Title}" FontSize="13" Foreground="White" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" VerticalAlignment="Center" Grid.Column="1" FontWeight="SemiBold"/>
                                                 <TextBlock x:Name="UrlBlock" Text="{Binding Url}" FontSize="12" Foreground="#007ACC" Opacity="0.8" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Grid.Column="2"/>
+                                                <Button x:Name="DeleteSuggestionButton"
+                                                        Grid.Column="3"
+                                                        Width="22" Height="22"
+                                                        Margin="6,0,0,0" Padding="0"
+                                                        Focusable="False"
+                                                        Cursor="Hand"
+                                                        ToolTip="Supprimer de l'historique"
+                                                        PreviewMouseLeftButtonDown="DeleteSuggestionButton_PreviewMouseLeftButtonDown">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button">
+                                                            <Setter Property="Background" Value="Transparent"/>
+                                                            <Setter Property="BorderThickness" Value="0"/>
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Setter Property="Template">
+                                                                <Setter.Value>
+                                                                    <ControlTemplate TargetType="Button">
+                                                                        <Border x:Name="BtnBg" Background="{TemplateBinding Background}" CornerRadius="6">
+                                                                            <Path x:Name="CrossPath"
+                                                                                  Width="10" Height="10" Stretch="Uniform"
+                                                                                  Stroke="#9A9A9A" StrokeThickness="1.8"
+                                                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                                  Data="M2,2 L10,10 M10,2 L2,10"
+                                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                        </Border>
+                                                                        <ControlTemplate.Triggers>
+                                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                                <Setter TargetName="BtnBg" Property="Background" Value="#2AFFFFFF"/>
+                                                                                <Setter TargetName="CrossPath" Property="Stroke" Value="White"/>
+                                                                            </Trigger>
+                                                                            <Trigger Property="IsPressed" Value="True">
+                                                                                <Setter TargetName="BtnBg" Property="Background" Value="#40FFFFFF"/>
+                                                                                <Setter TargetName="CrossPath" Property="Stroke" Value="White"/>
+                                                                            </Trigger>
+                                                                        </ControlTemplate.Triggers>
+                                                                    </ControlTemplate>
+                                                                </Setter.Value>
+                                                            </Setter>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsRemovable}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
                                             </Grid>
                                             <DataTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding VisitCount}" Value="-1">

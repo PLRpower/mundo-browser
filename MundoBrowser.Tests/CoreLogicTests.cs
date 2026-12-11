@@ -426,6 +426,74 @@ public sealed class CoreLogicTests
             ExtensionInfo.ParseBadgeBrush("not-a-color", isForeground: true));
         Assert.Equal(System.Windows.Media.Colors.White, fallbackBrush.Color);
     }
+
+    [Fact]
+    public async Task HistoryManager_PersistsRecoversBackupUpdatesTitleAndRemovesEntries()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "MundoHistoryTest_" + Guid.NewGuid().ToString("N"));
+        string historyPath = Path.Combine(tempDir, "history.json");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            using (var manager = new HistoryManager(historyPath))
+            {
+                manager.AddEntry("https://github.com/PLRpower/mundo-browser", "GitHub");
+                manager.AddEntry("https://github.com/PLRpower/mundo-browser/", "Mundo Browser Repo");
+                manager.AddEntry("https://example.org/docs", "");
+                manager.AddEntry("about:blank", "Blank");
+                manager.AddEntry("https://internals.mundobrowser/settings.html", "Settings");
+                manager.UpdateTitle("https://example.org/docs", "Example Docs");
+                await manager.FlushAsync();
+
+                // Trigger a second flush so history.json.bak is created from the valid primary file
+                manager.AddEntry("https://learn.microsoft.com/en-us/", "Microsoft Learn");
+                await manager.FlushAsync();
+            }
+
+            Assert.True(File.Exists(historyPath));
+            Assert.True(File.Exists(historyPath + ".bak"));
+
+            // Reload from primary file
+            using (var reloaded = new HistoryManager(historyPath))
+            {
+                var gh = reloaded.SearchHistory("github.com");
+                Assert.Single(gh);
+                Assert.Equal(2, gh[0].VisitCount);
+                Assert.Equal("Mundo Browser Repo", gh[0].Title);
+                Assert.True(gh[0].IsRemovable);
+
+                var docs = reloaded.SearchHistory("Example Docs");
+                Assert.Single(docs);
+                Assert.Equal("https://example.org/docs", docs[0].Url);
+
+                // Internal URLs were filtered out
+                Assert.Empty(reloaded.SearchHistory("internals.mundobrowser"));
+                Assert.Empty(reloaded.SearchHistory("about:blank"));
+
+                // Manual deletion persists across reload
+                Assert.True(reloaded.RemoveEntry("https://example.org/docs/"));
+                await reloaded.FlushAsync();
+            }
+
+            using (var afterRemove = new HistoryManager(historyPath))
+            {
+                Assert.Empty(afterRemove.SearchHistory("example.org"));
+            }
+
+            // Simulate corrupted primary file -> should recover from .bak automatically
+            File.WriteAllText(historyPath, "{ corrupted json");
+            using (var recovered = new HistoryManager(historyPath))
+            {
+                Assert.Single(recovered.SearchHistory("github.com"));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }
 
 

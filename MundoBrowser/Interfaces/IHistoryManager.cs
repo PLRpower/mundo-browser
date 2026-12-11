@@ -13,6 +13,16 @@ namespace MundoBrowser.Interfaces
         void AddEntry(string url, string title = "");
 
         /// <summary>
+        /// Updates the stored title of an existing history entry without incrementing visit count.
+        /// </summary>
+        void UpdateTitle(string url, string title);
+
+        /// <summary>
+        /// Removes a specific URL entry from history and persists the change.
+        /// </summary>
+        bool RemoveEntry(string url);
+
+        /// <summary>
         /// Searches the history for entries matching the query.
         /// </summary>
         List<HistoryEntry> SearchHistory(string query, int maxResults = 10);

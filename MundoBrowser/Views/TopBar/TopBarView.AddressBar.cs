@@ -69,6 +69,16 @@ public partial class TopBarView
             NavigateSuggestion(-1);
             e.Handled = true;
         }
+        else if (e.Key == Key.Delete
+                 && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)
+                 && IsSuggestionsOpen
+                 && SuggestionsListBox.SelectedItem is Models.HistoryEntry removableEntry
+                 && removableEntry.IsRemovable
+                 && DataContext is MainViewModel vmDel)
+        {
+            DeleteSuggestion(removableEntry, vmDel);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Escape)
         {
             CloseAddressBar();
@@ -349,6 +359,7 @@ public partial class TopBarView
             _inlineCompletionPrefix = trimmedInput;
             _inlineCompletionText = displayText;
             _inlineCompletionUrl = navigationUrl;
+            _inlineCompletionSourceUrl = result.Url;
 
             _isApplyingInlineCompletion = true;
             try
@@ -599,6 +610,7 @@ public partial class TopBarView
         _inlineCompletionPrefix = null;
         _inlineCompletionText = null;
         _inlineCompletionUrl = null;
+        _inlineCompletionSourceUrl = null;
     }
 
     private void ClearAcceptedCompletion()

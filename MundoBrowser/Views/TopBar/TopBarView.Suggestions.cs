@@ -21,10 +21,12 @@ public partial class TopBarView
 
         string? directUrl = null;
         string? directDisplayText = null;
+        string? directHistorySourceUrl = null;
         if (_inlineCompletionUrl != null && _inlineCompletionText != null)
         {
             directUrl = _inlineCompletionUrl;
             directDisplayText = _inlineCompletionText;
+            directHistorySourceUrl = _inlineCompletionSourceUrl;
         }
         else if (TryGetDirectNavigationUrl(trimmedInput, out var typedUrl, out var typedDisplayText))
         {
@@ -38,6 +40,7 @@ public partial class TopBarView
             {
                 Title = directDisplayText,
                 Url = directUrl,
+                HistorySourceUrl = directHistorySourceUrl,
                 FaviconUrl = vm.FaviconService.GetCachedFaviconUrlForPage(directUrl),
                 VisitCount = -2
             });
@@ -108,6 +111,10 @@ public partial class TopBarView
     {
         if (e.OriginalSource is not DependencyObject clickedElement) return;
 
+        // Ignore clicks targeting the per-item delete (X) button
+        if (FindVisualAncestor<System.Windows.Controls.Button>(clickedElement) is { Name: "DeleteSuggestionButton" })
+            return;
+
         var clickedItem = System.Windows.Controls.ItemsControl.ContainerFromElement(SuggestionsListBox, clickedElement)
             as System.Windows.Controls.ListBoxItem;
 
@@ -119,6 +126,63 @@ public partial class TopBarView
             GetWebView()?.Focus();
             e.Handled = true;
         }
+    }
+
+    private void DeleteSuggestionButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: Models.HistoryEntry entry }
+            && entry.IsRemovable
+            && DataContext is MainViewModel vm)
+        {
+            DeleteSuggestion(entry, vm);
+            e.Handled = true;
+        }
+    }
+
+    private void DeleteSuggestion(Models.HistoryEntry entry, MainViewModel vm)
+    {
+        string targetUrl = entry.HistorySourceUrl ?? entry.Url;
+        vm.HistoryManager.RemoveEntry(targetUrl);
+        if (!string.Equals(targetUrl, entry.Url, StringComparison.OrdinalIgnoreCase))
+            vm.HistoryManager.RemoveEntry(entry.Url);
+
+        bool wasInlineCompletion =
+            (_inlineCompletionUrl != null && UrlsMatch(_inlineCompletionUrl, entry.Url))
+            || (_inlineCompletionSourceUrl != null && UrlsMatch(_inlineCompletionSourceUrl, targetUrl));
+
+        if (wasInlineCompletion && _userTypedText != null)
+        {
+            ApplySuggestionTextToAddressBar(_userTypedText);
+        }
+
+        vm.Suggestions.Remove(entry);
+
+        // Refresh suggestions from updated history so remaining matches fill the dropdown cleanly
+        string query = _userTypedText ?? AddressTextBox.Text ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(query) && AddressTextBox.IsKeyboardFocused)
+        {
+            var refreshed = vm.HistoryManager.SearchHistory(query, maxResults: 20);
+            PopulateSuggestions(query, refreshed, vm);
+            IsSuggestionsOpen = vm.Suggestions.Any();
+            SuggestionsListBox.SelectedIndex = vm.Suggestions.Count > 0 ? 0 : -1;
+        }
+        else
+        {
+            IsSuggestionsOpen = vm.Suggestions.Any();
+        }
+
+        AddressTextBox.Focus();
+    }
+
+    private static T? FindVisualAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current != null)
+        {
+            if (current is T match)
+                return match;
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+        return null;
     }
 
     private void NavigateSuggestion(int direction)
