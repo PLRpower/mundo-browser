@@ -494,6 +494,151 @@ public sealed class CoreLogicTests
                 Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void PinnedTabBorderBrushConverter_MapsGmailLikeZonesToMatchingBorderRegions()
+    {
+        const int size = 24;
+        var pixels = new byte[size * size * 4];
+
+        static void FillRect(byte[] buffer, int w, int x0, int y0, int x1, int y1, byte r, byte g, byte b)
+        {
+            for (int y = y0; y < y1; y++)
+            {
+                for (int x = x0; x < x1; x++)
+                {
+                    int offset = (y * w + x) * 4;
+                    buffer[offset] = b;
+                    buffer[offset + 1] = g;
+                    buffer[offset + 2] = r;
+                    buffer[offset + 3] = 255;
+                }
+            }
+        }
+
+        // Gmail-like M layout:
+        // Left leg + center V = red, top-right = yellow, mid-right = green, bottom-right = blue
+        FillRect(pixels, size, 2, 3, 7, 21, 240, 68, 62);
+        FillRect(pixels, size, 7, 6, 17, 13, 236, 72, 62);
+        FillRect(pixels, size, 17, 3, 22, 9, 251, 188, 4);
+        FillRect(pixels, size, 17, 9, 22, 15, 52, 168, 83);
+        FillRect(pixels, size, 17, 15, 22, 21, 66, 133, 244);
+
+        var texture = PinnedTabBorderBrushConverter.BuildSpatialTextureFromBgra32(pixels, size, size);
+        Assert.NotNull(texture);
+
+        static (byte R, byte G, byte B) Sample(byte[] tex, int x, int y)
+        {
+            int offset = (y * PinnedTabBorderBrushConverter.TextureWidth + x) * 4;
+            return (tex[offset + 2], tex[offset + 1], tex[offset]);
+        }
+
+        int maxX = PinnedTabBorderBrushConverter.TextureWidth - 1;
+        int maxY = PinnedTabBorderBrushConverter.TextureHeight - 1;
+
+        // Left, top-left, bottom-left, top-center should be red-dominant
+        var topLeft = Sample(texture, 0, 0);
+        var midLeft = Sample(texture, 0, maxY / 2);
+        var bottomLeft = Sample(texture, 0, maxY);
+        var topCenter = Sample(texture, maxX / 2, 0);
+        Assert.True(topLeft.R > topLeft.G + 80 && topLeft.R > topLeft.B + 80);
+        Assert.True(midLeft.R > midLeft.G + 80 && midLeft.R > midLeft.B + 80);
+        Assert.True(bottomLeft.R > bottomLeft.G + 80 && bottomLeft.R > bottomLeft.B + 80);
+        Assert.True(topCenter.R > topCenter.G + 60 && topCenter.R > topCenter.B + 60);
+
+        // Top-right should be yellow (high R and G, low B)
+        var topRight = Sample(texture, maxX, 0);
+        Assert.True(topRight.R > 180 && topRight.G > 140 && topRight.B < 90);
+
+        // Mid-right should be green-dominant
+        var midRight = Sample(texture, maxX, maxY / 2);
+        Assert.True(midRight.G > midRight.R && midRight.G > midRight.B);
+
+        // Bottom-right should be blue-dominant
+        var bottomRight = Sample(texture, maxX, maxY);
+        Assert.True(bottomRight.B > bottomRight.R + 60 && bottomRight.B > bottomRight.G);
+    }
+
+    [Fact]
+    public void PinnedTabBorderBrushConverter_IgnoresWhiteBackgroundAndAlignsTwoColorZones()
+    {
+        const int size = 24;
+        var pixels = new byte[size * size * 4];
+
+        // Fill entire icon with opaque white background
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 255;
+            pixels[i + 1] = 255;
+            pixels[i + 2] = 255;
+            pixels[i + 3] = 255;
+        }
+
+        // Centered colored logo: left half blue, right half orange
+        for (int y = 6; y < 18; y++)
+        {
+            for (int x = 6; x < 12; x++)
+            {
+                int offset = (y * size + x) * 4;
+                pixels[offset] = 244;
+                pixels[offset + 1] = 133;
+                pixels[offset + 2] = 40;
+            }
+
+            for (int x = 12; x < 18; x++)
+            {
+                int offset = (y * size + x) * 4;
+                pixels[offset] = 10;
+                pixels[offset + 1] = 130;
+                pixels[offset + 2] = 255;
+            }
+        }
+
+        var texture = PinnedTabBorderBrushConverter.BuildSpatialTextureFromBgra32(pixels, size, size);
+        Assert.NotNull(texture);
+
+        int maxX = PinnedTabBorderBrushConverter.TextureWidth - 1;
+        int midY = PinnedTabBorderBrushConverter.TextureHeight / 2;
+        int leftOffset = (midY * PinnedTabBorderBrushConverter.TextureWidth + 0) * 4;
+        int rightOffset = (midY * PinnedTabBorderBrushConverter.TextureWidth + maxX) * 4;
+
+        // Left border edge is blue; right border edge is orange
+        Assert.True(texture[leftOffset] > texture[leftOffset + 2] + 100);
+        Assert.True(texture[rightOffset + 2] > texture[rightOffset] + 150);
+    }
+
+    [Fact]
+    public void PinnedTabBorderBrushConverter_GoogleFallbackColorsAlignWithGoogleGZones()
+    {
+        var fallbackColors = PinnedTabBorderBrushConverter.GetFallbackColors("https://www.google.com/search?q=mundo");
+        var texture = PinnedTabBorderBrushConverter.BuildSpatialTextureFromPositionedColors(fallbackColors);
+
+        static (byte R, byte G, byte B) Sample(byte[] tex, int x, int y)
+        {
+            int offset = (y * PinnedTabBorderBrushConverter.TextureWidth + x) * 4;
+            return (tex[offset + 2], tex[offset + 1], tex[offset]);
+        }
+
+        int maxX = PinnedTabBorderBrushConverter.TextureWidth - 1;
+        int maxY = PinnedTabBorderBrushConverter.TextureHeight - 1;
+
+        var top = Sample(texture, maxX / 2, 0);
+        var left = Sample(texture, 0, maxY / 2);
+        var bottom = Sample(texture, maxX / 2, maxY);
+        var right = Sample(texture, maxX, maxY / 2);
+
+        Assert.True(top.R > top.G + 80 && top.R > top.B + 80);       // Red top
+        Assert.True(left.R > 180 && left.G > 140 && left.B < 90);    // Yellow left
+        Assert.True(bottom.G > bottom.R + 40 && bottom.G > bottom.B); // Green bottom
+        Assert.True(right.B > right.R + 80 && right.B > right.G + 40); // Blue right
+    }
+
+    [Fact]
+    public void PinnedTabBorderBrushConverter_EmptyTransparentIconReturnsNull()
+    {
+        var emptyPixels = new byte[16 * 16 * 4];
+        Assert.Null(PinnedTabBorderBrushConverter.BuildSpatialTextureFromBgra32(emptyPixels, 16, 16));
+    }
 }
 
 

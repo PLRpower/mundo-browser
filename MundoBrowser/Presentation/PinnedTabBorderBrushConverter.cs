@@ -7,21 +7,29 @@ using System.Windows.Media.Imaging;
 using Binding = System.Windows.Data.Binding;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
-using Point = System.Windows.Point;
 
 namespace MundoBrowser;
 
 public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
 {
     private const int MaxCacheEntries = 256;
+    private const int DecodeSize = 24;
+    internal const int TextureWidth = 48;
+    internal const int TextureHeight = 32;
+    private const double SpatialSigma = 0.15;
+    private const double FallbackSpatialSigma = 0.28;
+    private const double BrightnessPreservationFactor = 0.55;
+
     private static readonly ConcurrentDictionary<string, Brush> Cache = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, List<PositionedColor>> ExtractedColorsCache = new(StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<string, byte> ActiveExtractions = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, BitmapSource> ExtractedBitmapCache = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, List<ImageBrush>> PendingExtractions = new(StringComparer.Ordinal);
+    private static readonly Lock ExtractionLock = new();
+    private static readonly Color DefaultAccentColor = Color.FromRgb(0, 122, 204);
     private static readonly SolidColorBrush DefaultBrush = CreateDefaultBrush();
 
     private static SolidColorBrush CreateDefaultBrush()
     {
-        var brush = new SolidColorBrush(Color.FromRgb(0, 122, 204));
+        var brush = new SolidColorBrush(DefaultAccentColor);
         brush.Freeze();
         return brush;
     }
@@ -41,67 +49,122 @@ public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
         if (Cache.Count > MaxCacheEntries)
             Cache.Clear();
 
-        if (!string.IsNullOrEmpty(faviconUrl) && ExtractedColorsCache.TryGetValue(faviconUrl, out var preExtracted))
-        {
-            var brush = CreateBrush(preExtracted);
-            if (brush.CanFreeze) brush.Freeze();
-            Cache[cacheKey] = brush;
-            return brush;
-        }
-
-        var fallbackColors = GetFallbackColors(pageUrl);
-        var liveBrush = CreateBrush(fallbackColors);
-
         if (IsLocalFile(faviconUrl))
         {
+            BitmapSource? preExtracted = null;
+            lock (ExtractionLock)
+                ExtractedBitmapCache.TryGetValue(faviconUrl, out preExtracted);
+
+            if (preExtracted != null)
+            {
+                var readyBrush = CreateImageBrush(preExtracted);
+                if (readyBrush.CanFreeze) readyBrush.Freeze();
+                Cache[cacheKey] = readyBrush;
+                return readyBrush;
+            }
+
+            var fallbackColors = GetFallbackColors(pageUrl);
+            var liveBrush = CreateImageBrush(CreateBitmapFromPositionedColors(fallbackColors));
             Cache[cacheKey] = liveBrush;
 
-            if (ActiveExtractions.TryAdd(faviconUrl, 0))
+            bool shouldStartExtraction = false;
+            BitmapSource? completedBitmap = null;
+
+            lock (ExtractionLock)
             {
-                Task.Run(() =>
+                if (ExtractedBitmapCache.TryGetValue(faviconUrl, out completedBitmap))
                 {
-                    try
-                    {
-                        var colors = ExtractPositionedColors(faviconUrl);
-                        if (colors.Count > 0)
-                        {
-                            if (ExtractedColorsCache.Count > MaxCacheEntries)
-                                ExtractedColorsCache.Clear();
-                            ExtractedColorsCache[faviconUrl] = colors;
-                            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
-                            {
-                                try
-                                {
-                                    if (!liveBrush.IsFrozen)
-                                    {
-                                        ApplyColorsToBrush(liveBrush, colors);
-                                        if (liveBrush.CanFreeze) liveBrush.Freeze();
-                                    }
-                                }
-                                catch
-                                {
-                                }
-                            });
-                        }
-                    }
-                    finally
-                    {
-                        ActiveExtractions.TryRemove(faviconUrl, out _);
-                    }
-                });
+                    // Extraction finished before this brush registered.
+                }
+                else if (PendingExtractions.TryGetValue(faviconUrl, out var waiters))
+                {
+                    waiters.Add(liveBrush);
+                }
+                else
+                {
+                    PendingExtractions[faviconUrl] = [liveBrush];
+                    shouldStartExtraction = true;
+                }
             }
+
+            if (completedBitmap != null)
+            {
+                if (!liveBrush.IsFrozen)
+                {
+                    liveBrush.ImageSource = completedBitmap;
+                    if (liveBrush.CanFreeze) liveBrush.Freeze();
+                }
+
+                return liveBrush;
+            }
+
+            if (shouldStartExtraction)
+                StartBackgroundExtraction(faviconUrl);
 
             return liveBrush;
         }
 
-        if (liveBrush.CanFreeze) liveBrush.Freeze();
-        Cache[cacheKey] = liveBrush;
-        return liveBrush;
+        var fallbackBrush = CreateFallbackBrush(GetFallbackColors(pageUrl));
+        if (fallbackBrush.CanFreeze) fallbackBrush.Freeze();
+        Cache[cacheKey] = fallbackBrush;
+        return fallbackBrush;
     }
 
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         return targetTypes.Select(_ => Binding.DoNothing).ToArray();
+    }
+
+    private static void StartBackgroundExtraction(string faviconUrl)
+    {
+        Task.Run(() =>
+        {
+            BitmapSource? extractedBitmap = null;
+            try
+            {
+                extractedBitmap = ExtractSpatialBitmap(faviconUrl);
+            }
+            catch
+            {
+                extractedBitmap = null;
+            }
+
+            List<ImageBrush>? waiters;
+            lock (ExtractionLock)
+            {
+                if (extractedBitmap != null)
+                {
+                    if (ExtractedBitmapCache.Count > MaxCacheEntries)
+                        ExtractedBitmapCache.Clear();
+                    ExtractedBitmapCache[faviconUrl] = extractedBitmap;
+                }
+
+                PendingExtractions.Remove(faviconUrl, out waiters);
+            }
+
+            if (waiters is not { Count: > 0 })
+                return;
+
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+            {
+                foreach (var brush in waiters)
+                {
+                    try
+                    {
+                        if (!brush.IsFrozen)
+                        {
+                            if (extractedBitmap != null)
+                                brush.ImageSource = extractedBitmap;
+                            if (brush.CanFreeze)
+                                brush.Freeze();
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            });
+        });
     }
 
     private static bool IsLocalFile(string faviconUrl)
@@ -112,12 +175,12 @@ public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
             && File.Exists(uri.LocalPath);
     }
 
-    private static List<PositionedColor> ExtractPositionedColors(string faviconUrl)
+    private static BitmapSource? ExtractSpatialBitmap(string faviconUrl)
     {
         if (!Uri.TryCreate(faviconUrl, UriKind.Absolute, out var uri)
             || !uri.IsFile
             || !File.Exists(uri.LocalPath))
-            return [];
+            return null;
 
         try
         {
@@ -126,8 +189,8 @@ public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
             bitmapImage.BeginInit();
             bitmapImage.CacheOption = BitmapCacheOption.OnLoad;
             bitmapImage.StreamSource = stream;
-            bitmapImage.DecodePixelWidth = 16;
-            bitmapImage.DecodePixelHeight = 16;
+            bitmapImage.DecodePixelWidth = DecodeSize;
+            bitmapImage.DecodePixelHeight = DecodeSize;
             bitmapImage.EndInit();
             bitmapImage.Freeze();
 
@@ -136,66 +199,403 @@ public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
             int width = bitmap.PixelWidth;
             int height = bitmap.PixelHeight;
             if (width <= 0 || height <= 0)
-                return [];
+                return null;
 
             int stride = width * 4;
             var pixels = new byte[stride * height];
             bitmap.CopyPixels(pixels, stride, 0);
 
-            var buckets = new Dictionary<int, ColorBucket>();
+            var texturePixels = BuildSpatialTextureFromBgra32(pixels, width, height, TextureWidth, TextureHeight);
+            if (texturePixels == null)
+                return null;
 
-            for (int y = 0; y < height; y++)
-            {
-                int rowOffset = y * stride;
-                double normY = y / (double)Math.Max(1, height - 1);
-                for (int x = 0; x < width; x++)
-                {
-                    int offset = rowOffset + x * 4;
-                    byte b = pixels[offset];
-                    byte g = pixels[offset + 1];
-                    byte r = pixels[offset + 2];
-                    byte a = pixels[offset + 3];
-                    byte max = Math.Max(r, Math.Max(g, b));
-                    byte min = Math.Min(r, Math.Min(g, b));
-
-                    if (a < 96 || max < 45 || (min > 225 && max - min < 18))
-                        continue;
-
-                    int key = (r / 32 << 10) | (g / 32 << 5) | (b / 32);
-                    if (!buckets.TryGetValue(key, out var bucket))
-                    {
-                        bucket = new ColorBucket();
-                        buckets[key] = bucket;
-                    }
-
-                    bucket.Add(r, g, b, x / (double)Math.Max(1, width - 1), normY);
-                }
-            }
-
-            var candidates = buckets.Values
-                .Select(bucket => bucket.ToCandidate())
-                .OrderByDescending(candidate => candidate.Score)
-                .ToList();
-
-            var result = new List<ColorCandidate>();
-            foreach (var candidate in candidates)
-            {
-                if (result.All(existing => ColorDistance(existing.Color, candidate.Color) >= 75))
-                    result.Add(candidate with { Color = EnsureVisible(candidate.Color) });
-
-                if (result.Count == 4)
-                    break;
-            }
-
-            return NormalizePositions(result);
+            return CreateFrozenBitmap(texturePixels, TextureWidth, TextureHeight);
         }
         catch
         {
-            return [];
+            return null;
         }
     }
 
-    private static List<PositionedColor> GetFallbackColors(string pageUrl)
+    /// <summary>
+    /// Projects the spatial color distribution of a BGRA32 icon onto a smooth 2D BGRA32 texture
+    /// so each zone of a pinned tab's border reflects the color located in the corresponding region of the icon.
+    /// </summary>
+    internal static byte[]? BuildSpatialTextureFromBgra32(
+        ReadOnlySpan<byte> pixels,
+        int width,
+        int height,
+        int textureWidth = TextureWidth,
+        int textureHeight = TextureHeight)
+    {
+        if (width <= 0 || height <= 0 || textureWidth <= 0 || textureHeight <= 0)
+            return null;
+
+        int stride = width * 4;
+        if (pixels.Length < stride * height)
+            return null;
+
+        var allSamples = new List<PixelSample>(width * height);
+        var chromaticSamples = new List<PixelSample>(width * height);
+        double invW = width > 1 ? 1.0 / (width - 1) : 0.0;
+        double invH = height > 1 ? 1.0 / (height - 1) : 0.0;
+
+        for (int y = 0; y < height; y++)
+        {
+            int rowOffset = y * stride;
+            double normY = height > 1 ? y * invH : 0.5;
+            for (int x = 0; x < width; x++)
+            {
+                int offset = rowOffset + x * 4;
+                byte b = pixels[offset];
+                byte g = pixels[offset + 1];
+                byte r = pixels[offset + 2];
+                byte a = pixels[offset + 3];
+                byte max = Math.Max(r, Math.Max(g, b));
+                byte min = Math.Min(r, Math.Min(g, b));
+                int chroma = max - min;
+
+                if (a < 96 || max < 45 || (min > 225 && chroma < 18))
+                    continue;
+
+                double saturation = max == 0 ? 0.0 : chroma / (double)max;
+                double normX = width > 1 ? x * invW : 0.5;
+                var sample = new PixelSample(normX, normY, r, g, b, a / 255.0, saturation);
+                allSamples.Add(sample);
+
+                if (chroma >= 24 && saturation >= 0.15)
+                    chromaticSamples.Add(sample);
+            }
+        }
+
+        var selectedSamples = chromaticSamples.Count >= Math.Max(6, allSamples.Count / 20)
+            ? chromaticSamples
+            : allSamples;
+
+        if (selectedSamples.Count == 0)
+            return null;
+
+        double minX = double.PositiveInfinity;
+        double maxX = double.NegativeInfinity;
+        double minY = double.PositiveInfinity;
+        double maxY = double.NegativeInfinity;
+
+        foreach (var sample in selectedSamples)
+        {
+            if (sample.X < minX) minX = sample.X;
+            if (sample.X > maxX) maxX = sample.X;
+            if (sample.Y < minY) minY = sample.Y;
+            if (sample.Y > maxY) maxY = sample.Y;
+        }
+
+        double rangeX = maxX - minX;
+        double rangeY = maxY - minY;
+
+        int cellCount = textureWidth * textureHeight;
+        var gridR = new double[cellCount];
+        var gridG = new double[cellCount];
+        var gridB = new double[cellCount];
+        var gridMax = new double[cellCount];
+        var gridW = new double[cellCount];
+
+        foreach (var sample in selectedSamples)
+        {
+            double nx = rangeX < 0.04 ? 0.5 : (sample.X - minX) / rangeX;
+            double ny = rangeY < 0.04 ? 0.5 : (sample.Y - minY) / rangeY;
+            double dxCenter = nx - 0.5;
+            double dyCenter = ny - 0.5;
+            double edgeDist = Math.Sqrt(dxCenter * dxCenter + dyCenter * dyCenter);
+            double baseWeight = sample.Alpha * (0.2 + sample.Saturation * 2.2) * (0.6 + edgeDist);
+
+            var visible = EnsureVisible(Color.FromRgb(sample.R, sample.G, sample.B));
+            double maxChannel = Math.Max(visible.R, Math.Max(visible.G, visible.B));
+
+            SplatBilinear(
+                gridR, gridG, gridB, gridMax, gridW,
+                textureWidth, textureHeight,
+                nx, ny,
+                visible.R, visible.G, visible.B, maxChannel, baseWeight);
+        }
+
+        return ConvolveSeparableGaussian(
+            gridR, gridG, gridB, gridMax, gridW,
+            textureWidth, textureHeight,
+            SpatialSigma);
+    }
+
+    internal static byte[] BuildSpatialTextureFromPositionedColors(
+        IReadOnlyList<PositionedColor> positionedColors,
+        int textureWidth = TextureWidth,
+        int textureHeight = TextureHeight)
+    {
+        if (positionedColors.Count == 0)
+            return CreateSolidTexture(DefaultAccentColor, textureWidth, textureHeight);
+
+        if (positionedColors.Count == 1)
+            return CreateSolidTexture(EnsureVisible(positionedColors[0].Color), textureWidth, textureHeight);
+
+        int cellCount = textureWidth * textureHeight;
+        var gridR = new double[cellCount];
+        var gridG = new double[cellCount];
+        var gridB = new double[cellCount];
+        var gridMax = new double[cellCount];
+        var gridW = new double[cellCount];
+
+        foreach (var positioned in positionedColors)
+        {
+            var visible = EnsureVisible(positioned.Color);
+            double maxChannel = Math.Max(visible.R, Math.Max(visible.G, visible.B));
+            SplatBilinear(
+                gridR, gridG, gridB, gridMax, gridW,
+                textureWidth, textureHeight,
+                Math.Clamp(positioned.X, 0.0, 1.0),
+                Math.Clamp(positioned.Y, 0.0, 1.0),
+                visible.R, visible.G, visible.B, maxChannel, 1.0);
+        }
+
+        return ConvolveSeparableGaussian(
+            gridR, gridG, gridB, gridMax, gridW,
+            textureWidth, textureHeight,
+            FallbackSpatialSigma);
+    }
+
+    private static void SplatBilinear(
+        double[] gridR,
+        double[] gridG,
+        double[] gridB,
+        double[] gridMax,
+        double[] gridW,
+        int width,
+        int height,
+        double normX,
+        double normY,
+        double r,
+        double g,
+        double b,
+        double maxChannel,
+        double weight)
+    {
+        double gx = normX * (width - 1);
+        double gy = normY * (height - 1);
+        int x0 = (int)Math.Floor(gx);
+        int y0 = (int)Math.Floor(gy);
+        int x1 = Math.Min(width - 1, x0 + 1);
+        int y1 = Math.Min(height - 1, y0 + 1);
+        double tx = gx - x0;
+        double ty = gy - y0;
+
+        AccumulateCell(x0, y0, weight * (1.0 - tx) * (1.0 - ty));
+        if (tx > 0.0)
+            AccumulateCell(x1, y0, weight * tx * (1.0 - ty));
+        if (ty > 0.0)
+            AccumulateCell(x0, y1, weight * (1.0 - tx) * ty);
+        if (tx > 0.0 && ty > 0.0)
+            AccumulateCell(x1, y1, weight * tx * ty);
+
+        void AccumulateCell(int cx, int cy, double cellWeight)
+        {
+            if (cellWeight <= 0.0)
+                return;
+
+            int idx = cy * width + cx;
+            gridR[idx] += r * cellWeight;
+            gridG[idx] += g * cellWeight;
+            gridB[idx] += b * cellWeight;
+            gridMax[idx] += maxChannel * cellWeight;
+            gridW[idx] += cellWeight;
+        }
+    }
+
+    private static byte[] ConvolveSeparableGaussian(
+        double[] gridR,
+        double[] gridG,
+        double[] gridB,
+        double[] gridMax,
+        double[] gridW,
+        int width,
+        int height,
+        double sigma)
+    {
+        double invTwoSigmaSq = 1.0 / (2.0 * sigma * sigma);
+        var kernelX = new double[width];
+        for (int d = 0; d < width; d++)
+        {
+            double dist = width > 1 ? d / (double)(width - 1) : 0.0;
+            kernelX[d] = Math.Exp(-(dist * dist) * invTwoSigmaSq);
+        }
+
+        var kernelY = new double[height];
+        for (int d = 0; d < height; d++)
+        {
+            double dist = height > 1 ? d / (double)(height - 1) : 0.0;
+            kernelY[d] = Math.Exp(-(dist * dist) * invTwoSigmaSq);
+        }
+
+        int cellCount = width * height;
+        var horizR = new double[cellCount];
+        var horizG = new double[cellCount];
+        var horizB = new double[cellCount];
+        var horizMax = new double[cellCount];
+        var horizW = new double[cellCount];
+
+        // Horizontal 1D Gaussian pass
+        for (int y = 0; y < height; y++)
+        {
+            int rowStart = y * width;
+            for (int x = 0; x < width; x++)
+            {
+                double sumR = 0.0, sumG = 0.0, sumB = 0.0, sumMax = 0.0, sumW = 0.0;
+                for (int sx = 0; sx < width; sx++)
+                {
+                    int srcIdx = rowStart + sx;
+                    double wSrc = gridW[srcIdx];
+                    if (wSrc == 0.0)
+                        continue;
+
+                    double kw = kernelX[Math.Abs(x - sx)];
+                    sumR += gridR[srcIdx] * kw;
+                    sumG += gridG[srcIdx] * kw;
+                    sumB += gridB[srcIdx] * kw;
+                    sumMax += gridMax[srcIdx] * kw;
+                    sumW += wSrc * kw;
+                }
+
+                int dstIdx = rowStart + x;
+                horizR[dstIdx] = sumR;
+                horizG[dstIdx] = sumG;
+                horizB[dstIdx] = sumB;
+                horizMax[dstIdx] = sumMax;
+                horizW[dstIdx] = sumW;
+            }
+        }
+
+        // Vertical 1D Gaussian pass + BGRA32 output
+        var output = new byte[cellCount * 4];
+        for (int y = 0; y < height; y++)
+        {
+            int rowStart = y * width;
+            for (int x = 0; x < width; x++)
+            {
+                double sumR = 0.0, sumG = 0.0, sumB = 0.0, sumMax = 0.0, sumW = 0.0;
+                for (int sy = 0; sy < height; sy++)
+                {
+                    int srcIdx = sy * width + x;
+                    double wSrc = horizW[srcIdx];
+                    if (wSrc == 0.0)
+                        continue;
+
+                    double kw = kernelY[Math.Abs(y - sy)];
+                    sumR += horizR[srcIdx] * kw;
+                    sumG += horizG[srcIdx] * kw;
+                    sumB += horizB[srcIdx] * kw;
+                    sumMax += horizMax[srcIdx] * kw;
+                    sumW += wSrc * kw;
+                }
+
+                Color finalColor;
+                if (sumW > 1e-18)
+                {
+                    double r = sumR / sumW;
+                    double g = sumG / sumW;
+                    double b = sumB / sumW;
+                    double targetMax = sumMax / sumW;
+                    double currentMax = Math.Max(r, Math.Max(g, b));
+
+                    if (currentMax > 1.0 && targetMax > currentMax)
+                    {
+                        double boost = 1.0 + BrightnessPreservationFactor * ((targetMax / currentMax) - 1.0);
+                        r = Math.Min(255.0, r * boost);
+                        g = Math.Min(255.0, g * boost);
+                        b = Math.Min(255.0, b * boost);
+                    }
+
+                    finalColor = EnsureVisible(Color.FromRgb(
+                        (byte)Math.Clamp(Math.Round(r), 0, 255),
+                        (byte)Math.Clamp(Math.Round(g), 0, 255),
+                        (byte)Math.Clamp(Math.Round(b), 0, 255)));
+                }
+                else
+                {
+                    finalColor = DefaultAccentColor;
+                }
+
+                int outOffset = (rowStart + x) * 4;
+                output[outOffset] = finalColor.B;
+                output[outOffset + 1] = finalColor.G;
+                output[outOffset + 2] = finalColor.R;
+                output[outOffset + 3] = 255;
+            }
+        }
+
+        return output;
+    }
+
+    private static byte[] CreateSolidTexture(Color color, int width, int height)
+    {
+        var output = new byte[width * height * 4];
+        for (int i = 0; i < output.Length; i += 4)
+        {
+            output[i] = color.B;
+            output[i + 1] = color.G;
+            output[i + 2] = color.R;
+            output[i + 3] = 255;
+        }
+
+        return output;
+    }
+
+    private static BitmapSource CreateBitmapFromPositionedColors(IReadOnlyList<PositionedColor> positionedColors)
+    {
+        if (positionedColors.Count <= 1)
+        {
+            var singleColor = positionedColors.Count == 1
+                ? EnsureVisible(positionedColors[0].Color)
+                : DefaultAccentColor;
+            return CreateFrozenBitmap([singleColor.B, singleColor.G, singleColor.R, 255], 1, 1);
+        }
+
+        var pixels = BuildSpatialTextureFromPositionedColors(positionedColors, TextureWidth, TextureHeight);
+        return CreateFrozenBitmap(pixels, TextureWidth, TextureHeight);
+    }
+
+    private static Brush CreateFallbackBrush(IReadOnlyList<PositionedColor> positionedColors)
+    {
+        if (positionedColors.Count == 0)
+            return DefaultBrush;
+
+        if (positionedColors.Count == 1)
+            return new SolidColorBrush(EnsureVisible(positionedColors[0].Color));
+
+        return CreateImageBrush(CreateBitmapFromPositionedColors(positionedColors));
+    }
+
+    private static ImageBrush CreateImageBrush(BitmapSource bitmap)
+    {
+        return new ImageBrush(bitmap)
+        {
+            Stretch = Stretch.Fill,
+            TileMode = TileMode.None,
+            AlignmentX = AlignmentX.Center,
+            AlignmentY = AlignmentY.Center
+        };
+    }
+
+    private static BitmapSource CreateFrozenBitmap(byte[] bgraPixels, int width, int height)
+    {
+        var bitmap = BitmapSource.Create(
+            width,
+            height,
+            96,
+            96,
+            PixelFormats.Bgra32,
+            null,
+            bgraPixels,
+            width * 4);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    internal static List<PositionedColor> GetFallbackColors(string pageUrl)
     {
         string host = string.Empty;
         if (Uri.TryCreate(pageUrl, UriKind.Absolute, out var uri))
@@ -203,12 +603,13 @@ public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
 
         if (host.Contains("google."))
         {
+            // Matches the Google "G" zones: red top, yellow left, green bottom, blue right
             return
             [
-                new PositionedColor(Color.FromRgb(66, 133, 244), 0.14, 0.40),
-                new PositionedColor(Color.FromRgb(234, 67, 53), 0.66, 0.12),
-                new PositionedColor(Color.FromRgb(251, 188, 4), 0.86, 0.58),
-                new PositionedColor(Color.FromRgb(52, 168, 83), 0.42, 0.88)
+                new PositionedColor(Color.FromRgb(234, 67, 53), 0.52, 0.12),
+                new PositionedColor(Color.FromRgb(251, 188, 4), 0.12, 0.50),
+                new PositionedColor(Color.FromRgb(52, 168, 83), 0.50, 0.88),
+                new PositionedColor(Color.FromRgb(66, 133, 244), 0.88, 0.56)
             ];
         }
 
@@ -222,77 +623,6 @@ public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
         return [new PositionedColor(FromHsv(Math.Abs(hash % 360), 0.72, 0.9), 0.5, 0.5)];
     }
 
-    private static List<PositionedColor> NormalizePositions(IReadOnlyList<ColorCandidate> candidates)
-    {
-        if (candidates.Count <= 1)
-        {
-            return candidates.Count == 0
-                ? []
-                : [new PositionedColor(candidates[0].Color, 0.5, 0.5)];
-        }
-
-        double minX = candidates.Min(candidate => candidate.X);
-        double maxX = candidates.Max(candidate => candidate.X);
-        double minY = candidates.Min(candidate => candidate.Y);
-        double maxY = candidates.Max(candidate => candidate.Y);
-        double rangeX = maxX - minX;
-        double rangeY = maxY - minY;
-
-        return candidates
-            .Select(candidate => new PositionedColor(
-                candidate.Color,
-                rangeX < 0.04 ? 0.5 : 0.12 + (candidate.X - minX) / rangeX * 0.76,
-                rangeY < 0.04 ? 0.5 : 0.12 + (candidate.Y - minY) / rangeY * 0.76))
-            .ToList();
-    }
-
-    private static LinearGradientBrush CreateBrush(IReadOnlyList<PositionedColor> positionedColors)
-    {
-        var brush = new LinearGradientBrush();
-        ApplyColorsToBrush(brush, positionedColors);
-        return brush;
-    }
-
-    private static void ApplyColorsToBrush(LinearGradientBrush brush, IReadOnlyList<PositionedColor> positionedColors)
-    {
-        brush.GradientStops.Clear();
-
-        if (positionedColors.Count == 0)
-        {
-            var fallback = Color.FromRgb(0, 122, 204);
-            brush.GradientStops.Add(new GradientStop(fallback, 0.0));
-            brush.GradientStops.Add(new GradientStop(fallback, 1.0));
-            return;
-        }
-
-        if (positionedColors.Count == 1)
-        {
-            var c = positionedColors[0].Color;
-            brush.GradientStops.Add(new GradientStop(c, 0.0));
-            brush.GradientStops.Add(new GradientStop(c, 1.0));
-            return;
-        }
-
-        if (positionedColors.Count == 2)
-        {
-            var c1 = positionedColors[0];
-            var c2 = positionedColors[1];
-            brush.StartPoint = new Point(c1.X, c1.Y);
-            brush.EndPoint = new Point(c2.X, c2.Y);
-            brush.GradientStops.Add(new GradientStop(c1.Color, 0.0));
-            brush.GradientStops.Add(new GradientStop(c2.Color, 1.0));
-            return;
-        }
-
-        brush.StartPoint = new Point(0, 0);
-        brush.EndPoint = new Point(1, 1);
-        for (int i = 0; i < positionedColors.Count; i++)
-        {
-            double offset = (double)i / (positionedColors.Count - 1);
-            brush.GradientStops.Add(new GradientStop(positionedColors[i].Color, offset));
-        }
-    }
-
     private static Color EnsureVisible(Color color)
     {
         byte max = Math.Max(color.R, Math.Max(color.G, color.B));
@@ -303,14 +633,6 @@ public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
             (byte)Math.Min(255, color.R * scale),
             (byte)Math.Min(255, color.G * scale),
             (byte)Math.Min(255, color.B * scale));
-    }
-
-    private static double ColorDistance(Color first, Color second)
-    {
-        int red = first.R - second.R;
-        int green = first.G - second.G;
-        int blue = first.B - second.B;
-        return Math.Sqrt(red * red + green * green + blue * blue);
     }
 
     private static Color FromHsv(double hue, double saturation, double value)
@@ -334,42 +656,14 @@ public sealed class PinnedTabBorderBrushConverter : IMultiValueConverter
             (byte)((b + match) * 255));
     }
 
-    private sealed class ColorBucket
-    {
-        private long _red;
-        private long _green;
-        private long _blue;
-        private double _x;
-        private double _y;
-        private int _count;
+    private readonly record struct PixelSample(
+        double X,
+        double Y,
+        byte R,
+        byte G,
+        byte B,
+        double Alpha,
+        double Saturation);
 
-        public void Add(byte red, byte green, byte blue, double x, double y)
-        {
-            _red += red;
-            _green += green;
-            _blue += blue;
-            _x += x;
-            _y += y;
-            _count++;
-        }
-
-        public ColorCandidate ToCandidate()
-        {
-            var color = Color.FromRgb(
-                (byte)(_red / _count),
-                (byte)(_green / _count),
-                (byte)(_blue / _count));
-            byte max = Math.Max(color.R, Math.Max(color.G, color.B));
-            byte min = Math.Min(color.R, Math.Min(color.G, color.B));
-            double saturation = max == 0 ? 0 : (max - min) / (double)max;
-            return new ColorCandidate(
-                color,
-                _count * (0.4 + saturation * 1.8),
-                _x / _count,
-                _y / _count);
-        }
-    }
-
-    private sealed record PositionedColor(Color Color, double X, double Y);
-    private sealed record ColorCandidate(Color Color, double Score, double X, double Y);
+    internal readonly record struct PositionedColor(Color Color, double X, double Y);
 }
