@@ -142,6 +142,7 @@ namespace MundoBrowser.ViewModels
                     IsTopBarVisible = settings.IsTopBarVisible;
                 if (Math.Abs(SidebarWidth - settings.SidebarWidth) > 0.1)
                     SidebarWidth = settings.SidebarWidth;
+                SyncExtensionsFolderFromSettings(settings);
             });
         }
 

@@ -61,6 +61,9 @@ namespace MundoBrowser.Models
         [NotifyPropertyChangedFor(nameof(ToolTipText))]
         private string? _dynamicTitle;
 
+        [ObservableProperty]
+        private bool _isInExtensionsFolder;
+
         public string ToolTipText => string.IsNullOrWhiteSpace(DynamicTitle) ? Name : DynamicTitle;
 
         public ExtensionInfo(string id, string name, bool isEnabled, string? storeId = null, string? folderPath = null)
@@ -70,6 +73,18 @@ namespace MundoBrowser.Models
             IsEnabled = isEnabled;
             StoreId = storeId;
             FolderPath = folderPath;
+        }
+
+        public string GetPersistenceKey() => !string.IsNullOrWhiteSpace(StoreId) ? StoreId : Id;
+
+        public bool MatchesIdentifier(string? identifier)
+        {
+            if (string.IsNullOrWhiteSpace(identifier))
+                return false;
+
+            return Id.Equals(identifier, StringComparison.OrdinalIgnoreCase)
+                   || (!string.IsNullOrWhiteSpace(StoreId)
+                       && StoreId.Equals(identifier, StringComparison.OrdinalIgnoreCase));
         }
 
         public static System.Windows.Media.Brush ParseBadgeBrush(string? colorText, bool isForeground)

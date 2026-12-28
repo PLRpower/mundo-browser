@@ -20,4 +20,5 @@ public sealed class AppSettings
     public bool IsPasswordAutosaveEnabled { get; set; }
     public bool IsGeneralAutofillEnabled { get; set; } = true;
     public bool IsBetaChannelEnabled { get; set; }
+    public List<string> FolderExtensionIds { get; set; } = [];
 }

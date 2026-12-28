@@ -128,6 +128,12 @@ public sealed class AppSettingsService : IAppSettingsService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(site => site, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        settings.FolderExtensionIds = (settings.FolderExtensionIds ?? [])
+            .Select(id => id?.Trim() ?? string.Empty)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private static string NormalizeStartPage(string? value)

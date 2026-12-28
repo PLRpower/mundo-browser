@@ -60,11 +60,7 @@ public partial class MainWindow
         try
         {
             var extensions = await _extensionService.LoadExtensionsAsync(profile);
-            vm.InstalledExtensions.Clear();
-            foreach (var ext in extensions)
-            {
-                vm.InstalledExtensions.Add(ext);
-            }
+            vm.SetInstalledExtensions(extensions);
             _extensionsLoaded = true;
             SyncExtensionActiveTabState();
             RefreshExtensionActionBadges(null);
@@ -243,7 +239,7 @@ public partial class MainWindow
         }
     }
 
-    private void CloseExtensionPopup()
+    internal void CloseExtensionPopup()
     {
         var popupWindow = _extensionPopupWindow;
         _extensionPopupWindow = null;
@@ -257,13 +253,12 @@ public partial class MainWindow
     {
         if (DataContext is not MainViewModel vm) return;
 
-        var ext = vm.InstalledExtensions.FirstOrDefault(x =>
-            x.Id.Equals(extensionId, StringComparison.OrdinalIgnoreCase) ||
-            (!string.IsNullOrEmpty(x.StoreId) && x.StoreId.Equals(extensionId, StringComparison.OrdinalIgnoreCase)));
-
-        if (ext != null)
+        var ext = vm.RemoveInstalledExtension(extensionId);
+        if (_extensionPopupWindow?.IsVisible == true
+            && ((ext != null && ext.MatchesIdentifier(_currentExtensionId))
+                || string.Equals(_currentExtensionId, extensionId, StringComparison.OrdinalIgnoreCase)))
         {
-            vm.InstalledExtensions.Remove(ext);
+            CloseExtensionPopup();
         }
 
         var webView = _webViewService.ActiveWebView ?? _webViewService.GetAnyActiveWebView();
@@ -388,5 +383,7 @@ public partial class MainWindow
                 ext.IconSource = ext.DefaultIconSource;
             }
         }
+
+        vm.RefreshExtensionFolderBadgeState();
     }
 }

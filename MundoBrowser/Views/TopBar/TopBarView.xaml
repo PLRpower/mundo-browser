@@ -8,7 +8,87 @@
              UseLayoutRounding="True"
              SnapsToDevicePixels="True"
              d:DesignHeight="40" d:DesignWidth="1200">
-    
+
+    <UserControl.Resources>
+        <Geometry x:Key="ExtensionPuzzleGeometry">M14.25,6.087 C14.25,5.732 14.436,5.411 14.651,5.128 C14.872,4.838 15,4.494 15,4.125 C15,3.089 13.993,2.25 12.75,2.25 C11.507,2.25 10.5,3.09 10.5,4.125 C10.5,4.494 10.628,4.838 10.849,5.128 C11.064,5.411 11.25,5.732 11.25,6.087 A0.64,0.64 0 0 1 10.593,6.73 A48.39,48.39 0 0 1 6.43,6.43 C6.616,8.043 6.723,9.68 6.745,11.337 A0.656,0.656 0 0 1 6.087,12 C5.732,12 5.411,11.814 5.128,11.599 A1.647,1.647 0 0 0 4.125,11.25 C3.089,11.25 2.25,12.257 2.25,13.5 C2.25,14.743 3.09,15.75 4.125,15.75 C4.494,15.75 4.838,15.622 5.128,15.401 C5.411,15.186 5.732,15 6.087,15 C6.397,15 6.642,15.26 6.619,15.57 A48.039,48.039 0 0 1 5.977,20.626 C7.495,20.816 9.035,20.935 10.593,20.98 A0.64,0.64 0 0 0 11.25,20.337 C11.25,19.982 11.064,19.661 10.849,19.378 A1.647,1.647 0 0 1 10.5,18.375 C10.5,17.34 11.508,16.5 12.75,16.5 C13.993,16.5 15,17.34 15,18.375 C15,18.744 14.872,19.088 14.651,19.378 C14.436,19.661 14.251,19.982 14.251,20.337 C14.251,20.67 14.528,20.936 14.861,20.917 A48.1,48.1 0 0 0 20.288,20.287 A48.05,48.05 0 0 0 20.87,15.57 A0.532,0.532 0 0 0 20.337,15 C19.982,15 19.661,15.186 19.378,15.401 C19.088,15.622 18.744,15.75 18.375,15.75 C17.34,15.75 16.5,14.743 16.5,13.5 C16.5,12.257 17.34,11.25 18.375,11.25 C18.745,11.25 19.088,11.378 19.378,11.599 C19.661,11.814 19.982,12 20.338,12 A0.656,0.656 0 0 0 20.996,11.337 A48.422,48.422 0 0 0 20.626,5.977 C18.74,6.319 16.816,6.551 14.86,6.666 A0.578,0.578 0 0 1 14.25,6.087 Z</Geometry>
+        <Geometry x:Key="ExtensionPinGeometry">M12,17 L12,22 M5,17 L19,17 L19,16 C19,14.343 17.657,13 16,13 L15.5,13 L15,7 L17,5 L17,3 L7,3 L7,5 L9,7 L8.5,13 L8,13 C6.343,13 5,14.343 5,16 Z</Geometry>
+
+        <Style x:Key="FolderExtensionRowButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="RowBg"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBg" Property="Background" Value="#1EFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="RowBg" Property="Background" Value="#30FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FolderActionPillButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Background" Value="#2A2A2F"/>
+            <Setter Property="Foreground" Value="#E4E4E8"/>
+            <Setter Property="BorderBrush" Value="#3D3D44"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="PillBg"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="PillBg" Property="Background" Value="#383840"/>
+                                <Setter TargetName="PillBg" Property="BorderBrush" Value="#52525C"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="PillBg" Property="Background" Value="#464650"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="PillBg" Property="Opacity" Value="0.42"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
     <Border Background="Transparent" Height="40">
         <Grid Background="Transparent" Margin="0,0,0,0">
             <Grid.ColumnDefinitions>
@@ -567,8 +647,8 @@
                     </Viewbox>
                 </Button>
 
-                <!-- Extensions Icons -->
-                <ItemsControl ItemsSource="{Binding InstalledExtensions}" Margin="0">
+                <!-- Pinned Extensions Icons -->
+                <ItemsControl ItemsSource="{Binding PinnedExtensions}" Margin="0">
                     <ItemsControl.Style>
                         <Style TargetType="ItemsControl">
                             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -602,6 +682,8 @@
                                     <ContextMenu Background="#2D2D30" Foreground="White" BorderBrush="#3E3E42"
                                                  Opened="ExtensionContextMenu_Opened"
                                                  Closed="ExtensionContextMenu_Closed">
+                                        <MenuItem Header="Mettre dans le dossier d'extensions" Click="MoveExtensionToFolder_Click" Tag="{Binding Id}"/>
+                                        <Separator/>
                                         <MenuItem Header="Supprimer l'extension" Click="RemoveExtension_Click" Tag="{Binding Id}"/>
                                     </ContextMenu>
                                 </Button.ContextMenu>
@@ -621,7 +703,7 @@
                                               StrokeEndLineCap="Round"
                                               StrokeLineJoin="Round"
                                               Width="24" Height="24"
-                                              Data="M14.25,6.087 C14.25,5.732 14.436,5.411 14.651,5.128 C14.872,4.838 15,4.494 15,4.125 C15,3.089 13.993,2.25 12.75,2.25 C11.507,2.25 10.5,3.09 10.5,4.125 C10.5,4.494 10.628,4.838 10.849,5.128 C11.064,5.411 11.25,5.732 11.25,6.087 A0.64,0.64 0 0 1 10.593,6.73 A48.39,48.39 0 0 1 6.43,6.43 C6.616,8.043 6.723,9.68 6.745,11.337 A0.656,0.656 0 0 1 6.087,12 C5.732,12 5.411,11.814 5.128,11.599 A1.647,1.647 0 0 0 4.125,11.25 C3.089,11.25 2.25,12.257 2.25,13.5 C2.25,14.743 3.09,15.75 4.125,15.75 C4.494,15.75 4.838,15.622 5.128,15.401 C5.411,15.186 5.732,15 6.087,15 C6.397,15 6.642,15.26 6.619,15.57 A48.039,48.039 0 0 1 5.977,20.626 C7.495,20.816 9.035,20.935 10.593,20.98 A0.64,0.64 0 0 0 11.25,20.337 C11.25,19.982 11.064,19.661 10.849,19.378 A1.647,1.647 0 0 1 10.5,18.375 C10.5,17.34 11.508,16.5 12.75,16.5 C13.993,16.5 15,17.34 15,18.375 C15,18.744 14.872,19.088 14.651,19.378 C14.436,19.661 14.251,19.982 14.251,20.337 C14.251,20.67 14.528,20.936 14.861,20.917 A48.1,48.1 0 0 0 20.288,20.287 A48.05,48.05 0 0 0 20.87,15.57 A0.532,0.532 0 0 0 20.337,15 C19.982,15 19.661,15.186 19.378,15.401 C19.088,15.622 18.744,15.75 18.375,15.75 C17.34,15.75 16.5,14.743 16.5,13.5 C16.5,12.257 17.34,11.25 18.375,11.25 C18.745,11.25 19.088,11.378 19.378,11.599 C19.661,11.814 19.982,12 20.338,12 A0.656,0.656 0 0 0 20.996,11.337 A48.422,48.422 0 0 0 20.626,5.977 C18.74,6.319 16.816,6.551 14.86,6.666 A0.578,0.578 0 0 1 14.25,6.087 Z">
+                                              Data="{StaticResource ExtensionPuzzleGeometry}">
                                             <Path.Style>
                                                 <Style TargetType="Path">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -659,6 +741,496 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Extensions Folder Button & Popup -->
+                <Grid Margin="0">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasInstalledExtensions}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsFloatingMode, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                    <Setter Property="VerticalAlignment" Value="Stretch"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+
+                    <Button x:Name="ExtensionsFolderButton"
+                            Width="28" Margin="4,0,0,0" Padding="0"
+                            Cursor="Hand"
+                            ToolTip="{Binding ExtensionsFolderToolTip}"
+                            Click="ExtensionsFolderButton_Click"
+                            PreviewMouseRightButtonUp="ExtensionsFolderButton_PreviewMouseRightButtonUp">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource IconHoverButtonStyle}">
+                                <Setter Property="Height" Value="28"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsFloatingMode, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                        <Setter Property="Height" Value="36"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="ExtensionsFolderContextMenu"
+                                         Background="#2D2D30" Foreground="White" BorderBrush="#3E3E42"
+                                         Opened="ExtensionContextMenu_Opened"
+                                         Closed="ExtensionContextMenu_Closed">
+                                <MenuItem Header="Tout mettre dans le dossier" Command="{Binding MoveAllExtensionsToFolderCommand}"/>
+                                <MenuItem Header="Tout épingler sur la barre" Command="{Binding PinAllExtensionsToTopBarCommand}"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <Grid Width="26" Height="26">
+                            <Border CornerRadius="6" Margin="1" Background="#3D3D3D" IsHitTestVisible="False">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsExtensionsFolderOpen, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                            <Viewbox Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Fill="Transparent"
+                                      Stroke="White"
+                                      StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Width="24" Height="24"
+                                      Data="{StaticResource ExtensionPuzzleGeometry}">
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Setter Property="Opacity" Value="0.68"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasFolderExtensions}" Value="True">
+                                                    <Setter Property="Opacity" Value="1.0"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsExtensionsFolderOpen, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                    <Setter Property="Opacity" Value="1.0"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                            </Viewbox>
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                    Width="7" Height="7" Margin="0,0,1,1"
+                                    CornerRadius="3.5"
+                                    BorderBrush="#1E1E20" BorderThickness="1"
+                                    Background="{Binding FolderBadgeBrush}"
+                                    IsHitTestVisible="False">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasFolderActiveBadge}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                        </Grid>
+                    </Button>
+
+                    <Popup x:Name="ExtensionsFolderPopup"
+                           IsOpen="{Binding IsExtensionsFolderOpen, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}"
+                           PlacementTarget="{Binding ElementName=ExtensionsFolderButton}"
+                           Placement="Bottom"
+                           HorizontalOffset="-256"
+                           VerticalOffset="6"
+                           StaysOpen="False"
+                           AllowsTransparency="True"
+                           PopupAnimation="Fade"
+                           Closed="ExtensionsFolderPopup_Closed">
+                        <Border x:Name="ExtensionsFolderPopupBorder"
+                                Width="276"
+                                Margin="8,2,8,12"
+                                Padding="8"
+                                Background="#1E1E20"
+                                BorderBrush="#383838"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                PreviewKeyDown="ExtensionsFolderPopupBorder_PreviewKeyDown">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.55" Color="#000000"/>
+                            </Border.Effect>
+                            <StackPanel>
+                                <!-- Popup Header -->
+                                <Grid Margin="4,2,2,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="Organiser les extensions"/>
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding HasFolderExtensions}" Value="True"/>
+                                                                <Condition Binding="{Binding IsManagingExtensionsFolder, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Text" Value="Dossier d'extensions"/>
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Border Background="#2D2D32" CornerRadius="8" Padding="6,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <MultiDataTrigger>
+                                                            <MultiDataTrigger.Conditions>
+                                                                <Condition Binding="{Binding HasFolderExtensions}" Value="True"/>
+                                                                <Condition Binding="{Binding IsManagingExtensionsFolder, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False"/>
+                                                            </MultiDataTrigger.Conditions>
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </MultiDataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding FolderExtensionsCount}" FontSize="11" FontWeight="SemiBold" Foreground="#B8B8C0"/>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <Button Grid.Column="1"
+                                            Click="ToggleManageExtensionsFolder_Click"
+                                            Padding="8,3">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource FolderActionPillButtonStyle}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasFolderExtensions}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsManagingExtensionsFolder, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                        <Setter Property="Background" Value="#2B007ACC"/>
+                                                        <Setter Property="BorderBrush" Value="#007ACC"/>
+                                                        <Setter Property="Foreground" Value="#8BD0FF"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <TextBlock>
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="Gérer"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsManagingExtensionsFolder, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                            <Setter Property="Text" Value="Terminé"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Button>
+                                </Grid>
+
+                                <Border Height="1" Background="#24FFFFFF" Margin="2,8,2,6"/>
+
+                                <!-- Mode 1: Packed Extensions List -->
+                                <ScrollViewer MaxHeight="340"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <ScrollViewer.Style>
+                                        <Style TargetType="ScrollViewer">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding HasFolderExtensions}" Value="True"/>
+                                                        <Condition Binding="{Binding IsManagingExtensionsFolder, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ScrollViewer.Style>
+                                    <ItemsControl ItemsSource="{Binding FolderExtensions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Height="38" Margin="0,1">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button Grid.Column="0"
+                                                            Style="{StaticResource FolderExtensionRowButtonStyle}"
+                                                            ToolTip="{Binding ToolTipText}"
+                                                            Click="FolderExtensionItem_Click"
+                                                            PreviewMouseRightButtonUp="FolderExtensionButton_PreviewMouseRightButtonUp"
+                                                            Tag="{Binding Id}">
+                                                        <Button.ContextMenu>
+                                                            <ContextMenu Background="#2D2D30" Foreground="White" BorderBrush="#3E3E42"
+                                                                         Opened="FolderItemContextMenu_Opened"
+                                                                         Closed="FolderItemContextMenu_Closed">
+                                                                <MenuItem Header="Épingler sur la barre d'outils" Click="PinExtensionToTopBar_Click" Tag="{Binding Id}"/>
+                                                                <Separator/>
+                                                                <MenuItem Header="Supprimer l'extension" Click="RemoveExtension_Click" Tag="{Binding Id}"/>
+                                                            </ContextMenu>
+                                                        </Button.ContextMenu>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="26"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Grid Grid.Column="0" Width="26" Height="26" VerticalAlignment="Center">
+                                                                <Image Source="{Binding IconSource}" Stretch="Uniform" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <Image.Style>
+                                                                        <Style TargetType="Image">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IconSource}" Value="{x:Null}">
+                                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Image.Style>
+                                                                </Image>
+                                                                <Viewbox Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <Path Fill="Transparent"
+                                                                          Stroke="White"
+                                                                          StrokeThickness="1.5"
+                                                                          StrokeStartLineCap="Round"
+                                                                          StrokeEndLineCap="Round"
+                                                                          StrokeLineJoin="Round"
+                                                                          Width="24" Height="24"
+                                                                          Data="{StaticResource ExtensionPuzzleGeometry}">
+                                                                        <Path.Style>
+                                                                            <Style TargetType="Path">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IconSource}" Value="{x:Null}">
+                                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Path.Style>
+                                                                    </Path>
+                                                                </Viewbox>
+                                                                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                                        MinWidth="13" Height="13" MaxWidth="24" Padding="2.5,0"
+                                                                        CornerRadius="4" IsHitTestVisible="False"
+                                                                        Background="{Binding BadgeBackgroundBrush}">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
+                                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding HasBadge}" Value="True">
+                                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Border.Style>
+                                                                    <TextBlock Text="{Binding BadgeText}"
+                                                                               Foreground="{Binding BadgeForegroundBrush}"
+                                                                               FontSize="8.5" FontWeight="SemiBold"
+                                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                               TextTrimming="CharacterEllipsis"/>
+                                                                </Border>
+                                                            </Grid>
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding Name}"
+                                                                       Foreground="White"
+                                                                       FontSize="13"
+                                                                       Margin="8,0,4,0"
+                                                                       VerticalAlignment="Center"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                        </Grid>
+                                                    </Button>
+
+                                                    <Button Grid.Column="1"
+                                                            Width="28" Height="28"
+                                                            Margin="2,0,0,0"
+                                                            Style="{StaticResource IconHoverButtonStyle}"
+                                                            Cursor="Hand"
+                                                            ToolTip="Épingler sur la barre d'outils"
+                                                            Click="PinExtensionToTopBar_Click"
+                                                            Tag="{Binding Id}">
+                                                        <Viewbox Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <Path Fill="Transparent"
+                                                                  Stroke="#B8B8C0"
+                                                                  StrokeThickness="1.7"
+                                                                  StrokeStartLineCap="Round"
+                                                                  StrokeEndLineCap="Round"
+                                                                  StrokeLineJoin="Round"
+                                                                  Width="24" Height="24"
+                                                                  Data="{StaticResource ExtensionPinGeometry}"/>
+                                                        </Viewbox>
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <!-- Mode 2: Organize / Choose Folder vs TopBar -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsManagingExtensionsFolder, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding HasFolderExtensions}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="Choisissez les extensions à regrouper dans le dossier ou à garder sur la barre."
+                                               Foreground="#9A9AA2"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="4,0,4,8"/>
+
+                                    <ScrollViewer MaxHeight="290"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding InstalledExtensions}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Height="38"
+                                                            Margin="0,1"
+                                                            Click="ManageExtensionToggle_Click"
+                                                            Tag="{Binding Id}">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource FolderExtensionRowButtonStyle}">
+                                                                <Setter Property="ToolTip" Value="Cliquer pour mettre dans le dossier"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsInExtensionsFolder}" Value="True">
+                                                                        <Setter Property="ToolTip" Value="Cliquer pour remettre sur la barre d'outils"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="26"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Grid Grid.Column="0" Width="26" Height="26" VerticalAlignment="Center">
+                                                                <Image Source="{Binding IconSource}" Stretch="Uniform" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <Image.Style>
+                                                                        <Style TargetType="Image">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IconSource}" Value="{x:Null}">
+                                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Image.Style>
+                                                                </Image>
+                                                                <Viewbox Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <Path Fill="Transparent"
+                                                                          Stroke="White"
+                                                                          StrokeThickness="1.5"
+                                                                          StrokeStartLineCap="Round"
+                                                                          StrokeEndLineCap="Round"
+                                                                          StrokeLineJoin="Round"
+                                                                          Width="24" Height="24"
+                                                                          Data="{StaticResource ExtensionPuzzleGeometry}">
+                                                                        <Path.Style>
+                                                                            <Style TargetType="Path">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IconSource}" Value="{x:Null}">
+                                                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Path.Style>
+                                                                    </Path>
+                                                                </Viewbox>
+                                                            </Grid>
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding Name}"
+                                                                       Foreground="White"
+                                                                       FontSize="13"
+                                                                       Margin="8,0,8,0"
+                                                                       VerticalAlignment="Center"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <Border Grid.Column="2"
+                                                                    CornerRadius="9"
+                                                                    Padding="8,3"
+                                                                    BorderThickness="1"
+                                                                    VerticalAlignment="Center">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="#28282D"/>
+                                                                        <Setter Property="BorderBrush" Value="#42424A"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsInExtensionsFolder}" Value="True">
+                                                                                <Setter Property="Background" Value="#2E007ACC"/>
+                                                                                <Setter Property="BorderBrush" Value="#007ACC"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock FontSize="11" VerticalAlignment="Center">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Text" Value="Barre"/>
+                                                                            <Setter Property="Foreground" Value="#C8C8D0"/>
+                                                                            <Setter Property="FontWeight" Value="Medium"/>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsInExtensionsFolder}" Value="True">
+                                                                                    <Setter Property="Text" Value="Dossier"/>
+                                                                                    <Setter Property="Foreground" Value="#8BD0FF"/>
+                                                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+
+                                    <Border Height="1" Background="#24FFFFFF" Margin="2,8,2,8"/>
+
+                                    <Grid Margin="2,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0"
+                                                Margin="0,0,4,0"
+                                                Content="Tout ranger"
+                                                ToolTip="Mettre toutes les extensions dans le dossier"
+                                                Style="{StaticResource FolderActionPillButtonStyle}"
+                                                Command="{Binding MoveAllExtensionsToFolderCommand}"/>
+                                        <Button Grid.Column="1"
+                                                Margin="4,0,0,0"
+                                                Content="Tout épingler"
+                                                ToolTip="Remettre toutes les extensions sur la barre d'outils"
+                                                Style="{StaticResource FolderActionPillButtonStyle}"
+                                                Command="{Binding PinAllExtensionsToTopBarCommand}"/>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                </Grid>
 
                 <!-- Update Button -->
                 <Button x:Name="UpdateButton" Width="28" Margin="4,0,0,0"

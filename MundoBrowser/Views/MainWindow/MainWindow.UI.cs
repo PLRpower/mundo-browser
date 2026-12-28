@@ -499,6 +499,9 @@ public partial class MainWindow
     {
         _floatingTopBarCheckTimer?.Stop();
 
+        if (FloatingTopBarControl != null)
+            FloatingTopBarControl.IsExtensionsFolderOpen = false;
+
         if (FloatingTopBarPopup == null) return;
 
         if (!_isTopBarFloating)
@@ -817,6 +820,12 @@ public partial class MainWindow
             if (_extensionPopupWindow?.IsVisible == true)
             {
                 CloseExtensionPopup();
+                e.Handled = true;
+            }
+            else if (TopBarControl?.IsExtensionsFolderOpen == true || FloatingTopBarControl?.IsExtensionsFolderOpen == true)
+            {
+                if (TopBarControl != null) TopBarControl.IsExtensionsFolderOpen = false;
+                if (FloatingTopBarControl != null) FloatingTopBarControl.IsExtensionsFolderOpen = false;
                 e.Handled = true;
             }
             else if (_isTopBarFloating)

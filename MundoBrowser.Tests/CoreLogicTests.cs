@@ -639,6 +639,181 @@ public sealed class CoreLogicTests
         var emptyPixels = new byte[16 * 16 * 4];
         Assert.Null(PinnedTabBorderBrushConverter.BuildSpatialTextureFromBgra32(emptyPixels, 16, 16));
     }
+
+    private sealed class FakeDispatcherService : IDispatcherService
+    {
+        public void BeginInvoke(Action action) => action();
+        public void Invoke(Action action) => action();
+        public Task InvokeAsync(Action action) { action(); return Task.CompletedTask; }
+        public Task<T?> InvokeAsync<T>(Func<T> callback) => Task.FromResult<T?>(callback());
+        public bool CheckAccess() => true;
+    }
+
+    private sealed class FakeHistoryManager : IHistoryManager
+    {
+        public void AddEntry(string url, string title = "") { }
+        public void UpdateTitle(string url, string title) { }
+        public bool RemoveEntry(string url) => false;
+        public List<HistoryEntry> SearchHistory(string query, int maxResults = 10) => [];
+        public Task FlushAsync() => Task.CompletedTask;
+        public void ClearHistory() { }
+    }
+
+    private sealed class FakeSessionManager : ISessionManager
+    {
+        public Task SaveSessionAsync(SessionData sessionData) => Task.CompletedTask;
+        public SessionData? LoadSession() => null;
+    }
+
+    private sealed class FakeFaviconService : IFaviconService
+    {
+        public string? GetAbsoluteFaviconPath(string relativePath) => null;
+        public string? GetFaviconUrlForPage(string pageUrl) => null;
+        public string? GetCachedFaviconUrlForPage(string pageUrl) => null;
+        public Task ResolveFaviconAsync(Microsoft.Web.WebView2.Wpf.WebView2 wv, ViewModels.TabViewModel tab, bool forceReload = false) => Task.CompletedTask;
+    }
+
+    private sealed class FakeUpdateService : IUpdateService
+    {
+        public bool IsUpdateAvailable => false;
+        public bool IsDownloading => false;
+        public bool IsUpdateReady => false;
+        public double DownloadProgress => 0;
+        public string? NewVersionText => null;
+#pragma warning disable CS0067
+        public event EventHandler? UpdateStatusChanged;
+#pragma warning restore CS0067
+        public void CheckForUpdatesInBackground(string[]? args) { }
+        public Task CheckForUpdatesManualAsync() => Task.CompletedTask;
+        public void ApplyUpdateAndRestart() { }
+    }
+
+    private sealed class FakeWebViewService : IWebViewService
+    {
+        public Microsoft.Web.WebView2.Wpf.WebView2? ActiveWebView => null;
+        public Microsoft.Web.WebView2.Core.CoreWebView2Environment? WebViewEnvironment => null;
+        public bool EcoModeEnabled { get; set; }
+        public int EcoModeMinutes { get; set; } = 10;
+        public bool HasActiveDownloads => false;
+        public int ActiveDownloadCount => 0;
+#pragma warning disable CS0067
+        public event Action? ActiveDownloadsChanged;
+        public event Action? BrowserProcessExited;
+#pragma warning restore CS0067
+        public Task InitializeAsync(System.Windows.Controls.Panel container) => Task.CompletedTask;
+        public Task<Microsoft.Web.WebView2.Wpf.WebView2> GetOrCreateWebViewAsync(ViewModels.TabViewModel tab, Action<Microsoft.Web.WebView2.Wpf.WebView2> setupEvents) => throw new NotImplementedException();
+        public Task SwitchToTabAsync(ViewModels.TabViewModel tab, Microsoft.Web.WebView2.Wpf.WebView2 webView) => Task.CompletedTask;
+        public Task UpdateSplitViewLayoutAsync(bool isSplit, ViewModels.TabViewModel? primaryTab, ViewModels.TabViewModel? secondaryTab, ViewModels.TabViewModel? activeTab, System.Windows.Controls.Panel? primaryHost, System.Windows.Controls.Panel? secondaryHost) => Task.CompletedTask;
+        public void RemoveTab(ViewModels.TabViewModel tab) { }
+        public Microsoft.Web.WebView2.Wpf.WebView2? GetWebViewForTab(ViewModels.TabViewModel tab) => null;
+        public Microsoft.Web.WebView2.Wpf.WebView2? GetAnyActiveWebView() => null;
+        public IReadOnlyList<Microsoft.Web.WebView2.Wpf.WebView2> GetAllWebViews() => [];
+        public void RegisterActiveDownload(Microsoft.Web.WebView2.Wpf.WebView2 webView, Microsoft.Web.WebView2.Core.CoreWebView2DownloadOperation download) { }
+        public void OpenDownloadDialog() { }
+        public Task<Microsoft.Web.WebView2.Wpf.WebView2?> OpenDevToolsForTabAsync(ViewModels.TabViewModel tab) => Task.FromResult<Microsoft.Web.WebView2.Wpf.WebView2?>(null);
+        public Task ToggleDevToolsForTabAsync(ViewModels.TabViewModel tab) => Task.CompletedTask;
+        public Task RefreshAdBlockerAsync(Microsoft.Web.WebView2.Wpf.WebView2? targetWebView = null) => Task.CompletedTask;
+        public Task ConfigurePopupWebViewAsync(Microsoft.Web.WebView2.Wpf.WebView2 popupWebView, string? initialUrl) => Task.CompletedTask;
+    }
+
+    private static ViewModels.MainViewModel CreateTestMainViewModel(FakeAppSettingsService settings)
+    {
+        return new ViewModels.MainViewModel(
+            settings,
+            new FakeHistoryManager(),
+            new FakeSessionManager(),
+            new FakeFaviconService(),
+            new AdBlockerService(settings),
+            new FakeUpdateService(),
+            new FakeWebViewService(),
+            new FakeDispatcherService());
+    }
+
+    [Fact]
+    public void MainViewModel_ExtensionsFolder_PacksPinsPersistsAggregatesBadgesAndCleansUpOnUninstall()
+    {
+        var settings = new FakeAppSettingsService();
+        settings.Current.FolderExtensionIds = ["store-ext-2"];
+
+        var vm = CreateTestMainViewModel(settings);
+        var ext1 = new ExtensionInfo("runtime-1", "Bitwarden", true, "store-ext-1");
+        var ext2 = new ExtensionInfo("runtime-2", "Wappalyzer", true, "store-ext-2");
+        var ext3 = new ExtensionInfo("runtime-3", "Dark Reader", true, "store-ext-3");
+
+        vm.SetInstalledExtensions([ext1, ext2, ext3]);
+
+        // Persisted folder membership restored on load
+        Assert.True(vm.HasInstalledExtensions);
+        Assert.Equal(2, vm.PinnedExtensions.Count);
+        Assert.Single(vm.FolderExtensions);
+        Assert.Same(ext2, vm.FolderExtensions[0]);
+        Assert.True(ext2.IsInExtensionsFolder);
+        Assert.False(ext1.IsInExtensionsFolder);
+        Assert.Equal("Dossier d'extensions (1)", vm.ExtensionsFolderToolTip);
+
+        // Badge inside folder lights up folder indicator
+        ext2.BadgeText = "9";
+        ext2.BadgeBackgroundBrush = ExtensionInfo.ParseBadgeBrush("#6B39BD", isForeground: false);
+        vm.RefreshExtensionFolderBadgeState();
+        Assert.True(vm.HasFolderActiveBadge);
+
+        // Move another extension into folder
+        Assert.True(vm.SetExtensionInFolder("runtime-1", inFolder: true));
+        Assert.Equal(2, vm.FolderExtensions.Count);
+        Assert.Single(vm.PinnedExtensions);
+        Assert.Contains("store-ext-1", settings.Current.FolderExtensionIds);
+        Assert.Contains("store-ext-2", settings.Current.FolderExtensionIds);
+
+        // Pack all extensions into folder
+        vm.MoveAllExtensionsToFolder();
+        Assert.Empty(vm.PinnedExtensions);
+        Assert.Equal(3, vm.FolderExtensions.Count);
+        Assert.False(vm.HasPinnedExtensions);
+
+        // Uninstall removes extension from folder and persisted settings
+        var removed = vm.RemoveInstalledExtension("runtime-2");
+        Assert.Same(ext2, removed);
+        Assert.Equal(2, vm.FolderExtensions.Count);
+        Assert.DoesNotContain("store-ext-2", settings.Current.FolderExtensionIds);
+        Assert.False(vm.HasFolderActiveBadge);
+
+        // Pin all extensions back to topbar
+        vm.PinAllExtensionsToTopBar();
+        Assert.Empty(vm.FolderExtensions);
+        Assert.Equal(2, vm.PinnedExtensions.Count);
+        Assert.False(vm.HasFolderExtensions);
+        Assert.Empty(settings.Current.FolderExtensionIds);
+    }
+
+    [Fact]
+    public void AppSettings_FolderExtensionIds_RoundTripsWithAppJsonContext()
+    {
+        var original = new AppSettings
+        {
+            FolderExtensionIds = ["nngceckbapebfimnlniiiahkandclblb", "cjpalhdlnbpafiamejdnhcphjbkeiagm"]
+        };
+
+        string json = System.Text.Json.JsonSerializer.Serialize(original, AppJsonContext.Indented.AppSettings);
+        var loaded = System.Text.Json.JsonSerializer.Deserialize(json, AppJsonContext.Default.AppSettings);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(2, loaded.FolderExtensionIds.Count);
+        Assert.Contains("nngceckbapebfimnlniiiahkandclblb", loaded.FolderExtensionIds);
+        Assert.Contains("cjpalhdlnbpafiamejdnhcphjbkeiagm", loaded.FolderExtensionIds);
+    }
+
+    [Fact]
+    public void ExtensionPinGeometry_ParsesCleanBounds()
+    {
+        var geometry = System.Windows.Media.Geometry.Parse(
+            "M12,17 L12,22 M5,17 L19,17 L19,16 C19,14.343 17.657,13 16,13 L15.5,13 L15,7 L17,5 L17,3 L7,3 L7,5 L9,7 L8.5,13 L8,13 C6.343,13 5,14.343 5,16 Z");
+
+        Assert.False(geometry.IsEmpty());
+        Assert.Equal(5, geometry.Bounds.Left, 3);
+        Assert.Equal(3, geometry.Bounds.Top, 3);
+        Assert.Equal(14, geometry.Bounds.Width, 3);
+        Assert.Equal(19, geometry.Bounds.Height, 3);
+    }
 }
 
 

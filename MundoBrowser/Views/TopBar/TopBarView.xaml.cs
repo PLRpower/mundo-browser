@@ -155,6 +155,7 @@ public sealed partial class TopBarView : System.Windows.Controls.UserControl, ID
         };
         Unloaded += (_, _) =>
         {
+            IsExtensionsFolderOpen = false;
             _suggestionFaviconsCts?.Cancel();
             _addressSearchCts?.Cancel();
             DetachZoomIndicatorObservers();
@@ -313,7 +314,9 @@ public sealed partial class TopBarView : System.Windows.Controls.UserControl, ID
 
     public bool IsAnyMenuOrPopupOpen =>
         IsSuggestionsOpen ||
+        IsExtensionsFolderOpen ||
         _openExtensionContextMenuCount > 0 ||
+        (ExtensionsFolderContextMenu != null && ExtensionsFolderContextMenu.IsOpen) ||
         (AdBlockerContextMenu != null && AdBlockerContextMenu.IsOpen) ||
         (SiteDataContextMenu != null && SiteDataContextMenu.IsOpen) ||
         (UpdateContextMenu != null && UpdateContextMenu.IsOpen);
@@ -336,22 +339,7 @@ public sealed partial class TopBarView : System.Windows.Controls.UserControl, ID
 
     private async void RemoveExtension_Click(object sender, RoutedEventArgs e)
     {
-        string? id = null;
-        if (sender is System.Windows.Controls.MenuItem mi)
-        {
-            if (mi.Tag is string tagId && !string.IsNullOrEmpty(tagId))
-                id = tagId;
-            else if (mi.DataContext is ExtensionInfo extInfo)
-                id = extInfo.Id;
-            else if (mi.Parent is System.Windows.Controls.ContextMenu cm && cm.PlacementTarget is System.Windows.Controls.Button btn)
-            {
-                if (btn.Tag is string btnTag && !string.IsNullOrEmpty(btnTag))
-                    id = btnTag;
-                else if (btn.DataContext is ExtensionInfo btnExtInfo)
-                    id = btnExtInfo.Id;
-            }
-        }
-
+        string? id = ResolveExtensionIdFromSender(sender);
         if (string.IsNullOrEmpty(id)) return;
 
         if (GetMainWindow() is MainWindow mw)
@@ -360,8 +348,7 @@ public sealed partial class TopBarView : System.Windows.Controls.UserControl, ID
         }
         else if (DataContext is MainViewModel vm)
         {
-            var ext = vm.InstalledExtensions.FirstOrDefault(x => x.Id == id || (!string.IsNullOrEmpty(x.StoreId) && x.StoreId == id));
-            if (ext != null) vm.InstalledExtensions.Remove(ext);
+            vm.RemoveInstalledExtension(id);
         }
     }
 
